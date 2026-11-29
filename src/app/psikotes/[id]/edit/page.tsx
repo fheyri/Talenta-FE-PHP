@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { apiRequest, type BackendPsikotesRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -64,8 +65,8 @@ const systemMenu: { label: string; href: string; icon: LucideIcon }[] = [
 const HURUF = ["A", "B", "C", "D"];
 const SKOR_AWAL = [4, 3, 2, 1];
 
-type Opsi = { huruf: string; teks: string; skor: number };
-type Soal = { id: number; teks: string; opsi: Opsi[] };
+type Opsi = { id?: number; huruf: string; teks: string; skor: number };
+type Soal = { id: number; dbId?: number; teks: string; opsi: Opsi[] };
 
 function soalKosong(id: number): Soal {
   return {
@@ -450,23 +451,95 @@ export default function EditPsikotesPage() {
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
 
-  // Nanti ganti dengan fetch ke API berdasarkan id
-  const data = dataTes[Number(id)];
-
-  // Informasi tes (terisi dari data)
-  const [judul, setJudul] = useState(data?.judul ?? "");
-  const [deskripsi, setDeskripsi] = useState(data?.deskripsi ?? "");
-  const [durasi, setDurasi] = useState(data?.durasi ?? 120);
-  const [percobaan, setPercobaan] = useState(data?.percobaan ?? 3);
-  const [token, setToken] = useState(data?.token ?? 3);
-  const [aktif, setAktif] = useState(data?.aktif ?? true);
+  // Informasi tes
+  const [judul, setJudul] = useState("");
+  const [kategori, setKategori] = useState("Minat & Bakat");
+  const [deskripsi, setDeskripsi] = useState("");
+  const [durasi, setDurasi] = useState(15);
+  const [percobaan, setPercobaan] = useState(1);
+  const [token, setToken] = useState(1);
+  const [aktif, setAktif] = useState(true);
 
   // Daftar soal
-  const [soal, setSoal] = useState<Soal[]>(data ? soalContoh : []);
-  const [nextId, setNextId] = useState(soalContoh.length + 1);
+  const [soal, setSoal] = useState<Soal[]>([]);
+  const [nextId, setNextId] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  if (!data) {
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ data: BackendPsikotesRecord }>(`/admin/psikotes/${id}`)
+      .then((res) => {
+        if (!active) return;
+        const d = res.data;
+        setJudul(d.judul || "");
+        setKategori(d.kategori || "Minat & Bakat");
+        setDeskripsi(d.deskripsi || "");
+        setDurasi(Number(d.durasi_menit ?? 15));
+        setPercobaan(Number(d.gratis_percobaan ?? 1));
+        setToken(Number(d.token_cost ?? 1));
+        setAktif(Boolean(d.is_active));
+
+        const qs: Soal[] = Array.isArray(d.questions) && d.questions.length > 0
+          ? d.questions.map((q, idx) => ({
+              id: idx + 1,
+              dbId: q.id,
+              teks: q.pertanyaan || "",
+              opsi: Array.isArray(q.options) && q.options.length > 0
+                ? q.options.map((o, oi) => ({
+                    id: o.id,
+                    huruf: HURUF[oi] ?? String.fromCharCode(65 + oi),
+                    teks: o.teks || "",
+                    skor: Number(o.skor ?? 0),
+                  }))
+                : HURUF.map((h, i) => ({ huruf: h, teks: "", skor: SKOR_AWAL[i] })),
+            }))
+          : [soalKosong(1)];
+
+        setSoal(qs);
+        setNextId(qs.length + 1);
+      })
+      .catch(() => {
+        if (!active) return;
+        const fallback = dataTes[Number(id)];
+        if (fallback) {
+          setJudul(fallback.judul);
+          setDeskripsi(fallback.deskripsi);
+          setDurasi(fallback.durasi);
+          setPercobaan(fallback.percobaan);
+          setToken(fallback.token);
+          setAktif(fallback.aktif);
+          setSoal(soalContoh);
+          setNextId(soalContoh.length + 1);
+        } else {
+          setNotFound(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar />
+          <main className="flex-1 px-10 py-12 text-[14px] text-[#666666]">
+            Memuat data tes psikotes...
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound) {
     return (
       <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
         <Sidebar />
@@ -512,7 +585,7 @@ export default function EditPsikotesPage() {
     );
   }
 
-  function simpan() {
+  async function simpan() {
     if (!judul.trim()) return setError("Judul tes wajib diisi.");
     if (!(durasi > 0)) return setError("Durasi tes harus lebih dari 0 menit.");
     if (soal.length === 0) return setError("Tes harus memiliki minimal 1 soal.");
@@ -521,9 +594,39 @@ export default function EditPsikotesPage() {
       return setError("Semua pilihan jawaban (A–D) wajib diisi.");
 
     setError("");
-    const payload = { id, judul, deskripsi, durasi, percobaan, token, aktif, soal };
-    console.log("Perbarui psikotes:", payload); // TODO: kirim ke API backend
-    router.push(`/psikotes/${id}`);
+    setSaving(true);
+    try {
+      await apiRequest(`/admin/psikotes/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          judul: judul.trim(),
+          kategori,
+          deskripsi: deskripsi.trim(),
+          durasi_menit: durasi,
+          gratis_percobaan: percobaan,
+          token_cost: token,
+          is_active: aktif,
+          questions: soal.map((s) => ({
+            id: s.dbId,
+            pertanyaan: s.teks.trim(),
+            options: s.opsi.map((o) => ({
+              id: o.id,
+              teks: o.teks.trim(),
+              skor: Number(o.skor) || 0,
+            })),
+          })),
+        }),
+      });
+      router.push(`/psikotes/${id}`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui tes psikotes ke backend."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -664,10 +767,11 @@ export default function EditPsikotesPage() {
               <button
                 type="button"
                 onClick={simpan}
-                className="flex h-[42px] items-center gap-3 rounded-md bg-[#2E62EA] px-6 text-[14px] font-semibold text-white transition-colors hover:bg-[#4276E8]"
+                disabled={saving}
+                className="flex h-[42px] items-center gap-3 rounded-md bg-[#2E62EA] px-6 text-[14px] font-semibold text-white transition-colors hover:bg-[#4276E8] disabled:opacity-60"
               >
                 <Save className="h-4 w-4" strokeWidth={1.75} />
-                Simpan Perubahan
+                {saving ? "Menyimpan..." : "Simpan Perubahan"}
               </button>
             </div>
           </div>

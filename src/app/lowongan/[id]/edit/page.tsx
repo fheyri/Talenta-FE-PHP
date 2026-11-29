@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { apiRequest, type BackendJobRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -317,37 +318,118 @@ export default function EditLowonganPage() {
   const { id } = useParams<{ id: string }>();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Nanti ganti dengan fetch ke API berdasarkan id
-  const data = ambilLowongan(Number(id));
+  const [notFound, setNotFound] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
-    posisi: data?.posisi ?? "",
-    perusahaan: data?.perusahaan ?? "",
-    kategori: data?.kategori ?? "",
-    jenis: data?.jenis ?? "",
-    lokasi: data?.lokasi ?? "",
-    kuota: data?.kuota ?? "",
-    uangSaku: data?.uangSaku ?? "",
-    deskripsi: data?.deskripsi ?? "",
-    tanggungJawab: data?.tanggungJawab ?? "",
-    persyaratan: data?.persyaratan ?? "",
-    deadline: data?.deadline ?? "",
-    link: data?.link ?? "",
-    namaHr: data?.namaHr ?? "",
-    telpHr: data?.telpHr ?? "",
+    posisi: "",
+    perusahaan: "",
+    kategori: "Teknologi Informasi & Software",
+    jenis: "Internship / PKL",
+    lokasi: "",
+    kuota: "",
+    uangSaku: "",
+    deskripsi: "",
+    tanggungJawab: "",
+    persyaratan: "",
+    deadline: "",
+    link: "",
+    namaHr: "",
+    telpHr: "",
   });
 
-  const [skills, setSkills] = useState<string[]>(data?.skills ?? []);
+  const [skills, setSkills] = useState<string[]>([]);
   const [skillBaru, setSkillBaru] = useState("");
 
   // Poster lama (dari data) dan poster baru (hasil upload)
-  const [posterLama, setPosterLama] = useState(data?.poster ?? null);
+  const [posterLama, setPosterLama] = useState<{ nama: string; ukuran: string } | null>(null);
   const [posterBaru, setPosterBaru] = useState<File | null>(null);
   const [posterError, setPosterError] = useState("");
 
   const [formError, setFormError] = useState("");
 
-  if (!data) {
+  useEffect(() => {
+    apiRequest<{ data: BackendJobRecord }>(`/jobs/${id}`)
+      .then((res) => {
+        const j = res.data;
+        if (!j) {
+          setNotFound(true);
+          return;
+        }
+        const tipeRaw = String(j.tipe_raw || j.tipe || "").toLowerCase();
+        const jenisLabel = tipeRaw.includes("full")
+          ? "Full-Time"
+          : tipeRaw.includes("part")
+            ? "Part-Time"
+            : tipeRaw.includes("kontrak")
+              ? "Kontrak"
+              : "Internship / PKL";
+
+        setForm({
+          posisi: j.judul || "",
+          perusahaan: j.nama_perusahaan || "",
+          kategori: j.kategori || "Teknologi Informasi & Software",
+          jenis: jenisLabel,
+          lokasi: j.lokasi || "",
+          kuota: j.kuota ? String(j.kuota) : "",
+          uangSaku: j.gaji || "",
+          deskripsi: j.deskripsi || "",
+          tanggungJawab: j.tanggung_jawab || "",
+          persyaratan: j.kualifikasi || "",
+          deadline: j.deadline || "",
+          link: j.apply_url || "",
+          namaHr: j.kontak_hr_nama || "",
+          telpHr: j.kontak_hr_telp || "",
+        });
+        setSkills(Array.isArray(j.skills) ? j.skills : Array.isArray(j.tags) ? j.tags : []);
+        if (j.poster_name) {
+          setPosterLama({ nama: j.poster_name, ukuran: "Tersimpan di server" });
+        }
+      })
+      .catch(() => {
+        const fallback = ambilLowongan(Number(id));
+        if (!fallback) {
+          setNotFound(true);
+          return;
+        }
+        setForm({
+          posisi: fallback.posisi,
+          perusahaan: fallback.perusahaan,
+          kategori: fallback.kategori,
+          jenis: fallback.jenis,
+          lokasi: fallback.lokasi,
+          kuota: fallback.kuota,
+          uangSaku: fallback.uangSaku,
+          deskripsi: fallback.deskripsi,
+          tanggungJawab: fallback.tanggungJawab,
+          persyaratan: fallback.persyaratan,
+          deadline: fallback.deadline,
+          link: fallback.link,
+          namaHr: fallback.namaHr,
+          telpHr: fallback.telpHr,
+        });
+        setSkills(fallback.skills);
+        setPosterLama(fallback.poster);
+      })
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar />
+          <main className="flex-1 px-10 py-12 text-[14px] text-[#666666]">
+            Memuat data lowongan...
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound) {
     return (
       <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
         <Sidebar />
@@ -410,7 +492,7 @@ export default function EditLowonganPage() {
   const namaPoster = posterBaru?.name ?? posterLama?.nama;
   const ukuranPoster = posterBaru ? formatSize(posterBaru.size) : posterLama?.ukuran;
 
-  function simpan(status: "draft" | "aktif") {
+  async function simpan(status: "draft" | "aktif") {
     if (status === "aktif") {
       const kosong = [
         !form.posisi.trim() && "Posisi",
@@ -427,18 +509,45 @@ export default function EditLowonganPage() {
     }
 
     setFormError("");
+    setSaving(true);
+    try {
+      const formData = new FormData();
+      formData.append("posisi", form.posisi);
+      formData.append("judul", form.posisi);
+      formData.append("perusahaan", form.perusahaan);
+      formData.append("kategori", form.kategori);
+      formData.append("jenis", form.jenis);
+      formData.append("lokasi", form.lokasi);
+      formData.append("kuota", form.kuota);
+      formData.append("uangSaku", form.uangSaku);
+      formData.append("deskripsi", form.deskripsi);
+      formData.append("tanggungJawab", form.tanggungJawab);
+      formData.append("kualifikasi", form.persyaratan);
+      formData.append("skills", JSON.stringify(skills));
+      formData.append("deadline", form.deadline);
+      formData.append("link", form.link);
+      formData.append("namaHr", form.namaHr);
+      formData.append("telpHr", form.telpHr);
+      formData.append("status", status);
+      if (!posterBaru && !posterLama) {
+        formData.append("remove_poster", "1");
+      }
+      if (posterBaru) {
+        formData.append("poster", posterBaru);
+      }
 
-    // TODO: kirim ke API backend (pakai FormData supaya poster ikut terkirim)
-    console.log({
-      id,
-      ...form,
-      skills,
-      posterBaru,
-      posterDihapus: !posterBaru && !posterLama,
-      status,
-    });
-
-    router.push(`/lowongan/${id}`);
+      await apiRequest(`/jobs/${id}`, {
+        method: "POST",
+        body: formData,
+      });
+      router.push(`/lowongan/${id}`);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Gagal memperbarui lowongan ke server."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -642,17 +751,19 @@ export default function EditLowonganPage() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => simpan("draft")}
-                className="flex h-12 items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-7 text-[15px] font-medium text-[#181B21] hover:bg-[#EEF3FE]"
+                className="flex h-12 items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-7 text-[15px] font-medium text-[#181B21] hover:bg-[#EEF3FE] disabled:opacity-60"
               >
                 <FileText className="h-5 w-5" strokeWidth={1.5} /> Simpan Sebagai Draft
               </button>
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => simpan("aktif")}
-                className="flex h-12 items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[15px] font-semibold text-white hover:bg-[#4276E8]"
+                className="flex h-12 items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[15px] font-semibold text-white hover:bg-[#4276E8] disabled:opacity-60"
               >
-                <Pencil className="h-4 w-4" strokeWidth={2.25} /> Edit Lowongan
+                <Pencil className="h-4 w-4" strokeWidth={2.25} /> {saving ? "Menyimpan..." : "Edit Lowongan"}
               </button>
             </div>
           </div>

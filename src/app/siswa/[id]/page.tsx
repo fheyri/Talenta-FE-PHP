@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -383,7 +384,37 @@ function Pill({ aktif, teks }: { aktif: boolean; teks: string }) {
 
 export default function DetailSiswaPage() {
   const params = useParams<{ id: string }>();
-  const d = ambilDetailSiswa(params.id);
+  const [detail, setDetail] = useState<DetailSiswa>(() => ambilDetailSiswa(params.id));
+
+  useEffect(() => {
+    apiRequest<{ data: BackendUserRecord }>(`/admin/users/${params.id}`)
+      .then((res) => {
+        const u = res.data;
+        if (!u) return;
+        const p = u.siswa_profile || {};
+        setDetail({
+          nama: u.name || "Siswa",
+          nis: p.nis || "-",
+          kelas: p.kelas || "-",
+          email: u.email || "-",
+          whatsapp: p.no_hp || u.phone || "-",
+          sekolah: p.sekolah || "SMK Negeri 1 Cibinong",
+          keahlianProgram: p.jurusan || "-",
+          alamat: p.alamat || "-",
+          bio: p.bio || "Belum ada bio profil.",
+          akunAktif: Boolean(u.is_active),
+          profilLengkap: Boolean(u.is_profile_complete),
+          akunDibuat: u.created_at || "-",
+          terakhirDiperbarui: u.created_at || "-",
+          kompetensi: Array.isArray(p.skills) ? p.skills : [],
+          sertifikat: [],
+          pengalaman: [],
+        });
+      })
+      .catch(() => {});
+  }, [params.id]);
+
+  const d = detail;
 
   return (
     <AdminShell>

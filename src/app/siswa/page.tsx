@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -369,10 +370,38 @@ function buatDaftarHalaman(sekarang: number, total: number): (number | "...")[] 
 
 export default function SiswaPage() {
   const [halaman, setHalaman] = useState(1);
+  const [rows, setRows] = useState<Siswa[]>(semuaSiswa);
 
-  const totalHalaman = Math.max(1, Math.ceil(semuaSiswa.length / PER_HALAMAN));
+  useEffect(() => {
+    apiRequest<{ data: BackendUserRecord[] }>("/admin/users?role=siswa")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        setRows(
+          res.data.map((u) => ({
+            id: Number(u.id),
+            nama: u.name || "Siswa",
+            email: u.email || "-",
+            nis: u.siswa_profile?.nis || "-",
+            kelas: u.siswa_profile?.kelas || "-",
+            jurusan: u.siswa_profile?.jurusan || "-",
+            akunAktif: Boolean(u.is_active),
+            profilLengkap: Boolean(u.is_profile_complete),
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  const liveStats = [
+    { ...stats[0], value: String(rows.length) },
+    { ...stats[1], value: String(rows.filter((r) => r.profilLengkap).length) },
+    { ...stats[2], value: String(rows.filter((r) => !r.profilLengkap).length) },
+    { ...stats[3], value: String(rows.filter((r) => r.akunAktif).length) },
+  ];
+
+  const totalHalaman = Math.max(1, Math.ceil(rows.length / PER_HALAMAN));
   const awal = (halaman - 1) * PER_HALAMAN;
-  const tampil = semuaSiswa.slice(awal, awal + PER_HALAMAN);
+  const tampil = rows.slice(awal, awal + PER_HALAMAN);
 
   return (
     <AdminShell>
@@ -387,7 +416,7 @@ export default function SiswaPage() {
 
         {/* 4 kartu */}
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => {
+          {liveStats.map((s) => {
             const Icon = s.icon;
             return (
               <motion.div
@@ -495,8 +524,8 @@ export default function SiswaPage() {
         {/* Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E9ED] px-8 py-5">
           <p className="text-[17px] font-bold text-[#181B21]">
-            Menampilkan {awal + 1}-{Math.min(awal + PER_HALAMAN, semuaSiswa.length)} dari{" "}
-            {semuaSiswa.length} Siswa
+            Menampilkan {rows.length === 0 ? 0 : awal + 1}-{Math.min(awal + PER_HALAMAN, rows.length)} dari{" "}
+            {rows.length} Siswa
           </p>
 
           <div className="flex items-center gap-3">

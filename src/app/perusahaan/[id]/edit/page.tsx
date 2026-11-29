@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname, useParams } from "next/navigation";
+import { apiRequest, type BackendCompanyRecord } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -383,6 +384,11 @@ function FormPerusahaan({
               }`}
             >
               <option value="">Pilih bidang industri</option>
+              {form.bidang && !BIDANG.includes(form.bidang) && (
+                <option value={form.bidang} className="text-[#181B21]">
+                  {form.bidang}
+                </option>
+              )}
               {BIDANG.map((b) => (
                 <option key={b} value={b} className="text-[#181B21]">
                   {b}
@@ -503,6 +509,27 @@ export default function EditPerusahaanPage() {
   const [form, setForm] = useState<FormData>(() => ambilDataPerusahaan(id));
   const [errors, setErrors] = useState<Errors>({});
   const [menyimpan, setMenyimpan] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  useEffect(() => {
+    apiRequest<{ data: BackendCompanyRecord }>(`/companies/${id}`)
+      .then((res) => {
+        const c = res.data;
+        if (!c) return;
+        setForm({
+          namaPerusahaan: c.nama || c.name || "",
+          bidang: c.industri || c.industry || "Teknologi Informasi & Software",
+          kota: c.lokasi || c.location || "",
+          website: c.website || "",
+          status: "Aktif",
+          alamat: c.alamat || c.lokasi || "",
+          picNama: c.pic_nama || "-",
+          picJabatan: c.pic_jabatan || "HRD",
+          picTelepon: c.pic_telepon || "081234567890",
+        });
+      })
+      .catch(() => {});
+  }, [id]);
 
   const ubah = (k: keyof FormData, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -521,10 +548,28 @@ export default function EditPerusahaanPage() {
     setErrors(hasil);
     if (Object.keys(hasil).length > 0) return;
 
+    setSubmitError("");
     setMenyimpan(true);
-    // TODO: ganti dengan request PUT/PATCH ke API backend (kirim data `form` untuk `id`).
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    router.push("/perusahaan");
+    try {
+      await apiRequest(`/companies/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          nama: form.namaPerusahaan,
+          industri: form.bidang,
+          lokasi: form.kota,
+          website: form.website,
+          alamat: form.alamat,
+          pic_nama: form.picNama,
+          pic_jabatan: form.picJabatan,
+          pic_telepon: form.picTelepon,
+        }),
+      });
+      router.push(`/perusahaan/${id}`);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Gagal memperbarui perusahaan.");
+    } finally {
+      setMenyimpan(false);
+    }
   };
 
   return (
@@ -549,6 +594,12 @@ export default function EditPerusahaanPage() {
             errors={errors}
             ubah={ubah}
           />
+
+          {submitError && (
+            <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
+              {submitError}
+            </p>
+          )}
 
           <motion.div variants={naik} className="mt-8 flex justify-end">
             <motion.button

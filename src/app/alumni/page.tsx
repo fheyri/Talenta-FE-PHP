@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -369,10 +370,49 @@ function buatDaftarHalaman(sekarang: number, total: number): (number | "...")[] 
 
 export default function AlumniPage() {
   const [halaman, setHalaman] = useState(1);
+  const [rows, setRows] = useState<Alumni[]>(semuaAlumni);
 
-  const totalHalaman = Math.max(1, Math.ceil(semuaAlumni.length / PER_HALAMAN));
+  useEffect(() => {
+    apiRequest<{ data: BackendUserRecord[] }>("/admin/users?role=alumni")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        setRows(
+          res.data.map((u) => {
+            const sk = String(u.alumni_profile?.status_karier || "lainnya");
+            const statusLabel: StatusKarier =
+              sk === "bekerja"
+                ? "Bekerja"
+                : sk === "pendidikan"
+                  ? "Kuliah"
+                  : sk === "wirausaha"
+                    ? "Wirausaha"
+                    : "Lainnya";
+            return {
+              id: Number(u.id),
+              nama: u.name || "Alumni",
+              email: u.email || "-",
+              angkatan: u.alumni_profile?.angkatan ? String(u.alumni_profile.angkatan) : "-",
+              jurusan: u.alumni_profile?.jurusan || "-",
+              statusKarier: statusLabel,
+              akunAktif: Boolean(u.is_active),
+            };
+          })
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  const liveStats = [
+    { ...stats[0], value: String(rows.length) },
+    { ...stats[1], value: String(rows.filter((r) => r.statusKarier === "Bekerja").length) },
+    { ...stats[2], value: String(rows.filter((r) => r.statusKarier === "Kuliah").length) },
+    { ...stats[3], value: String(rows.filter((r) => r.statusKarier === "Wirausaha").length) },
+    { ...stats[4], value: String(rows.filter((r) => r.statusKarier === "Lainnya").length) },
+  ];
+
+  const totalHalaman = Math.max(1, Math.ceil(rows.length / PER_HALAMAN));
   const awal = (halaman - 1) * PER_HALAMAN;
-  const tampil = semuaAlumni.slice(awal, awal + PER_HALAMAN);
+  const tampil = rows.slice(awal, awal + PER_HALAMAN);
 
   return (
     <AdminShell>
@@ -387,7 +427,7 @@ export default function AlumniPage() {
 
         {/* 5 kartu */}
         <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => {
+          {liveStats.map((s) => {
             const Icon = s.icon;
             return (
               <motion.div
@@ -489,8 +529,8 @@ export default function AlumniPage() {
         {/* Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E9ED] px-8 py-5">
           <p className="text-[17px] font-bold text-[#181B21]">
-            Menampilkan {awal + 1}-{Math.min(awal + PER_HALAMAN, semuaAlumni.length)} dari{" "}
-            {semuaAlumni.length} Alumni
+            Menampilkan {rows.length === 0 ? 0 : awal + 1}-{Math.min(awal + PER_HALAMAN, rows.length)} dari{" "}
+            {rows.length} Alumni
           </p>
 
           <div className="flex items-center gap-3">

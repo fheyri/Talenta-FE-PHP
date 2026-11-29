@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { apiRequest } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -23,7 +24,6 @@ import {
   Calendar,
   ArrowUp,
   ArrowRight,
-  ChevronDown,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -384,9 +384,16 @@ function StatCard({ item }: { item: (typeof stats)[number] }) {
   );
 }
 
-function OverviewChart() {
+function OverviewChart({ chartItems = chartData }: { chartItems?: typeof chartData }) {
   const [filter, setFilter] = useState("Semua");
   const tinggi = 240;
+  const maxVal = Math.max(
+    1,
+    ...chartItems.map((c) => Math.max(c.aktif, c.expired))
+  );
+  const scaleHeight = (v: number) => Math.max(v > 0 ? 12 : 4, Math.round((v / maxVal) * 200));
+  const totalAktif = chartItems.reduce((a, c) => a + c.aktif, 0);
+  const totalExp = chartItems.reduce((a, c) => a + c.expired, 0);
 
   return (
     <motion.section
@@ -406,7 +413,7 @@ function OverviewChart() {
       <div className="mt-6 border-t border-[#E8E9ED]" />
 
       <div className="flex items-end justify-between px-4 pt-6" style={{ height: tinggi + 60 }}>
-        {chartData.map((d, i) => (
+        {chartItems.map((d, i) => (
           <div key={d.bulan} className="flex flex-col items-center gap-3">
             <div className="flex items-end gap-1" style={{ height: tinggi }}>
               {filter !== "Expired" && (
@@ -414,7 +421,7 @@ function OverviewChart() {
                   key="aktif"
                   className="group relative w-5 origin-bottom rounded-t-[3px] bg-[#2E62EA] transition-colors hover:bg-[#4276E8]"
                   initial={{ height: 0 }}
-                  animate={{ height: d.aktif }}
+                  animate={{ height: scaleHeight(d.aktif) }}
                   transition={{ duration: 0.9, delay: 0.3 + i * 0.08, ease: easeHalus }}
                 >
                   <span className="pointer-events-none absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-[#181B21] px-2 py-0.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
@@ -427,7 +434,7 @@ function OverviewChart() {
                   key="expired"
                   className="group relative w-5 origin-bottom rounded-t-[3px] bg-[#D9DBE1] transition-colors hover:bg-[#C4C7CF]"
                   initial={{ height: 0 }}
-                  animate={{ height: d.expired }}
+                  animate={{ height: scaleHeight(d.expired) }}
                   transition={{ duration: 0.9, delay: 0.4 + i * 0.08, ease: easeHalus }}
                 >
                   <span className="pointer-events-none absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-[#181B21] px-2 py-0.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
@@ -443,30 +450,30 @@ function OverviewChart() {
 
       <div className="mt-5 flex items-center justify-between border-t border-[#E8E9ED] pt-5 text-[15px] text-[#181B21]">
         <span className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full bg-[#2E62EA]" /> Aktif ( 142 )
+          <span className="h-3 w-3 rounded-full bg-[#2E62EA]" /> Aktif ( {totalAktif} )
         </span>
         <span className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full bg-[#D9DBE1]" /> Expired ( 42 )
+          <span className="h-3 w-3 rounded-full bg-[#D9DBE1]" /> Expired ( {totalExp} )
         </span>
       </div>
     </motion.section>
   );
 }
 
-function AlumniProgress() {
+function AlumniProgress({ items = alumni }: { items?: typeof alumni }) {
   return (
     <motion.section
       variants={naik}
       className="rounded-2xl border border-[#E8E9ED] bg-white p-8 transition-shadow duration-300 hover:shadow-md"
     >
       <h2 className="text-[28px] font-bold text-[#181B21]">Perkembangan Karier Alumni</h2>
-      <p className="mt-2 text-[15px] text-[#666666]">Distribusi alumni angkatan 2025-2026</p>
+      <p className="mt-2 text-[15px] text-[#666666]">Distribusi alumni di sistem BKK</p>
 
       <div className="mt-6 border-t border-[#E8E9ED]" />
 
       {/* Bar progres: memanjang dari kiri saat halaman dibuka */}
       <div className="mt-6 flex h-3.5 overflow-hidden rounded-full bg-[#F6F7F8]">
-        {alumni.map((a, i) => (
+        {items.map((a, i) => (
           <motion.div
             key={a.label}
             className={a.warna}
@@ -478,7 +485,7 @@ function AlumniProgress() {
       </div>
 
       <motion.ul variants={wadahBaris} className="mt-7 space-y-3">
-        {alumni.map((a) => (
+        {items.map((a) => (
           <motion.li
             key={a.label}
             variants={baris}
@@ -487,7 +494,7 @@ function AlumniProgress() {
             <span className="h-3 w-3 shrink-0 rounded-full bg-[#2E62EA]" />
             <span className="flex-1 text-[#181B21]">{a.label}</span>
             <span className="font-bold text-[#181B21]">{a.persen}%</span>
-            <span className="w-[88px] text-right text-[#666666]">( {a.jumlah} Siswa )</span>
+            <span className="w-[88px] text-right text-[#666666]">( {a.jumlah} )</span>
           </motion.li>
         ))}
       </motion.ul>
@@ -495,7 +502,17 @@ function AlumniProgress() {
   );
 }
 
-function RecentJobs() {
+type DashboardJobItem = {
+  id?: number;
+  posisi: string;
+  tipe: string;
+  perusahaan: string;
+  lokasi: string;
+  deadline: string;
+  aktif: boolean;
+};
+
+function RecentJobs({ jobs = lowongan }: { jobs?: DashboardJobItem[] }) {
   return (
     <motion.section
       variants={naik}
@@ -509,9 +526,6 @@ function RecentJobs() {
           </p>
         </div>
         <div className="flex items-center gap-4">
-          <button className="flex items-center gap-8 rounded-lg border border-[#E8E9ED] px-4 py-2.5 text-[15px] text-[#666666] transition-colors hover:border-[#6F94EE] hover:bg-[#EEF3FE]">
-            Semua Kategori <ChevronDown className="h-4 w-4" />
-          </button>
           <Link
             href="/lowongan"
             className="group flex items-center gap-2 text-[15px] font-semibold text-[#2E62EA]"
@@ -532,8 +546,8 @@ function RecentJobs() {
             </tr>
           </thead>
           <motion.tbody variants={wadahBaris}>
-            {lowongan.map((j) => (
-              <motion.tr key={j.posisi} variants={baris} className="group">
+            {jobs.map((j, idx) => (
+              <motion.tr key={j.id ?? `${j.posisi}-${idx}`} variants={baris} className="group">
                 <td className="py-5 pr-4">
                   <p className="font-bold text-[#181B21] transition-colors group-hover:text-[#2E62EA]">
                     {j.posisi}
@@ -553,12 +567,12 @@ function RecentJobs() {
                   )}
                 </td>
                 <td className="py-5">
-                  <a
-                    href="#"
+                  <Link
+                    href={j.id ? `/lowongan/${j.id}` : "/lowongan"}
                     className="relative inline-block font-medium text-[#2E62EA] after:absolute after:-bottom-0.5 after:left-0 after:h-0.5 after:w-0 after:bg-[#2E62EA] after:transition-all after:duration-300 hover:after:w-full"
                   >
                     Detail
-                  </a>
+                  </Link>
                 </td>
               </motion.tr>
             ))}
@@ -569,7 +583,7 @@ function RecentJobs() {
   );
 }
 
-function Attention() {
+function Attention({ alerts = perhatian.map((p) => ({ ...p, href: "/lowongan" })) }: { alerts?: Array<{ judul: string; link: string; desc: string; href: string }> }) {
   return (
     <motion.section
       variants={naik}
@@ -580,11 +594,11 @@ function Attention() {
           <span className="h-3 w-3 animate-pulse rounded-full bg-amber-500" />
           Perlu Perhatian
         </h2>
-        <span className="text-[15px] text-[#666666]">3 Perhatian</span>
+        <span className="text-[15px] text-[#666666]">{alerts.length} Perhatian</span>
       </div>
 
       <motion.div variants={wadahBaris} className="mt-8 flex-1 space-y-7">
-        {perhatian.map((p) => (
+        {alerts.map((p) => (
           <motion.div
             key={p.judul}
             variants={baris}
@@ -592,28 +606,140 @@ function Attention() {
           >
             <div className="flex items-start justify-between gap-4">
               <p className="max-w-[200px] text-[17px] font-bold leading-snug text-[#181B21]">{p.judul}</p>
-              <a href="#" className="shrink-0 text-[15px] font-medium text-[#2E62EA] hover:underline">{p.link}</a>
+              <Link href={p.href || "/lowongan"} className="shrink-0 text-[15px] font-medium text-[#2E62EA] hover:underline">{p.link}</Link>
             </div>
             <p className="mt-2 text-[15px] text-[#666666]">{p.desc}</p>
           </motion.div>
         ))}
       </motion.div>
 
-      <a
-        href="#"
+      <Link
+        href="/lowongan"
         className="group mt-6 flex items-center justify-center gap-2 text-[15px] font-medium text-[#181B21] transition-colors hover:text-[#2E62EA]"
       >
-        Buka Pusat Notifikasi & Log
+        Buka Daftar Lowongan &amp; Aktivitas
         <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-      </a>
+      </Link>
     </motion.section>
   );
 }
 
 /* ============================ HALAMAN ============================ */
 
+const ALUMNI_COLORS = ["bg-[#2E62EA]", "bg-[#4276E8]", "bg-[#6F94EE]", "bg-[#DCE6FD]"];
+
+interface DashboardOverview {
+  stats?: {
+    total_lowongan?: number;
+    lowongan_aktif?: number;
+    total_siswa?: number;
+    total_psikotes?: number;
+    total_alumni?: number;
+    total_perusahaan?: number;
+  };
+  chart?: { bulan: string; aktif?: number; expired?: number; nilai?: number }[];
+  alumni_distribusi?: { label: string; persen?: number; jumlah?: number }[];
+  recent_jobs?: {
+    id: number | string;
+    judul?: string;
+    tipe?: string;
+    kategori?: string;
+    nama_perusahaan?: string;
+    lokasi?: string;
+    batas_waktu?: string;
+    status?: string;
+  }[];
+  alerts?: {
+    id?: number | string;
+    judul: string;
+    desc?: string;
+    deskripsi?: string;
+    link?: string;
+    aksi?: string;
+    href?: string;
+  }[];
+}
+
 export default function DashboardPage() {
   const [periode, setPeriode] = useState("Bulan ini");
+  const [liveOverview, setLiveOverview] = useState<DashboardOverview | null>(null);
+
+  useEffect(() => {
+    apiRequest<{ data: DashboardOverview }>("/admin/dashboard")
+      .then((res) => setLiveOverview(res.data))
+      .catch(() => {});
+  }, []);
+
+  const activeStats = liveOverview?.stats
+    ? [
+        {
+          title: "TOTAL LOWONGAN",
+          value: String(liveOverview.stats.total_lowongan ?? 0),
+          icon: Briefcase,
+          trend: `${liveOverview.stats.lowongan_aktif ?? 0} Aktif`,
+          note: `${liveOverview.stats.lowongan_aktif ?? 0} Aktif saat ini`,
+        },
+        {
+          title: "TOTAL SISWA",
+          value: String(liveOverview.stats.total_siswa ?? 0),
+          icon: Users,
+          badge: "Terdaftar",
+          note: `${liveOverview.stats.total_psikotes ?? 0} modul psikotes`,
+        },
+        {
+          title: "TOTAL ALUMNI",
+          value: String(liveOverview.stats.total_alumni ?? 0),
+          icon: GraduationCap,
+          badge: "Tracer",
+          note: `${liveOverview.stats.total_perusahaan ?? 0} perusahaan mitra`,
+        },
+        {
+          title: "LOWONGAN AKTIF",
+          value: String(liveOverview.stats.lowongan_aktif ?? 0),
+          icon: GraduationCap,
+          badge: "Sedang tayang",
+          note: "Lowongan yang sedang di publikasikan",
+        },
+      ]
+    : stats;
+
+  const activeChart = Array.isArray(liveOverview?.chart) && liveOverview.chart.length > 0
+    ? liveOverview.chart.map((c) => ({
+        bulan: c.bulan,
+        aktif: Number(c.aktif ?? c.nilai ?? 0),
+        expired: Number(c.expired ?? 0),
+      }))
+    : chartData;
+
+  const activeAlumni = Array.isArray(liveOverview?.alumni_distribusi)
+    ? liveOverview.alumni_distribusi.map((a, i) => ({
+        label: a.label,
+        persen: Number(a.persen ?? 0),
+        jumlah: Number(a.jumlah ?? 0),
+        warna: ALUMNI_COLORS[i % ALUMNI_COLORS.length],
+      }))
+    : alumni;
+
+  const activeJobs: DashboardJobItem[] = Array.isArray(liveOverview?.recent_jobs)
+    ? liveOverview.recent_jobs.map((j) => ({
+        id: j.id,
+        posisi: j.judul || "Lowongan",
+        tipe: `${j.tipe || "Magang"} • ${j.kategori || "Umum"}`,
+        perusahaan: j.nama_perusahaan || "Perusahaan Mitra",
+        lokasi: j.lokasi || "Indonesia",
+        deadline: j.batas_waktu || "Terbuka",
+        aktif: (j.status || "aktif") === "aktif",
+      }))
+    : lowongan;
+
+  const activeAlerts = Array.isArray(liveOverview?.alerts)
+    ? liveOverview.alerts.map((a) => ({
+        judul: a.judul,
+        link: a.link || a.aksi || "Lihat",
+        desc: a.desc || a.deskripsi || "",
+        href: a.href || "/lowongan",
+      }))
+    : undefined;
 
   return (
     <AdminShell>
@@ -633,19 +759,19 @@ export default function DashboardPage() {
         </motion.div>
 
         <div className="mt-9 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => (
+          {activeStats.map((s) => (
             <StatCard key={s.title} item={s} />
           ))}
         </div>
 
         <div className="mt-9 grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.45fr_1fr]">
-          <OverviewChart />
-          <AlumniProgress />
+          <OverviewChart chartItems={activeChart} />
+          <AlumniProgress items={activeAlumni} />
         </div>
 
         <div className="mt-9 grid grid-cols-1 gap-6 xl:grid-cols-[1.75fr_1fr]">
-          <RecentJobs />
-          <Attention />
+          <RecentJobs jobs={activeJobs} />
+          <Attention alerts={activeAlerts} />
         </div>
       </motion.div>
     </AdminShell>

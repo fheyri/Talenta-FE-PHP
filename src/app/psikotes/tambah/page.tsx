@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { apiRequest } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -396,6 +397,7 @@ export default function TambahSoalPsikotesPage() {
 
   // Informasi tes
   const [judul, setJudul] = useState("");
+  const [kategori, setKategori] = useState("Minat & Bakat");
   const [deskripsi, setDeskripsi] = useState("");
   const [durasi, setDurasi] = useState(120);
   const [percobaan, setPercobaan] = useState(3);
@@ -406,6 +408,7 @@ export default function TambahSoalPsikotesPage() {
   const [soal, setSoal] = useState<Soal[]>([soalKosong(1)]);
   const [nextId, setNextId] = useState(2);
   const [error, setError] = useState("");
+  const [menyimpan, setMenyimpan] = useState(false);
 
   function tambahSoal() {
     setSoal((prev) => [...prev, soalKosong(nextId)]);
@@ -430,16 +433,44 @@ export default function TambahSoalPsikotesPage() {
     );
   }
 
-  function simpan() {
+  async function simpan() {
     if (!judul.trim()) return setError("Judul tes wajib diisi.");
     if (soal.some((s) => !s.teks.trim())) return setError("Teks pertanyaan pada semua soal wajib diisi.");
     if (soal.some((s) => s.opsi.some((o) => !o.teks.trim())))
       return setError("Semua pilihan jawaban (A–D) wajib diisi.");
 
     setError("");
-    const payload = { judul, deskripsi, durasi, percobaan, token, aktif, soal };
-    console.log("Simpan psikotes:", payload); // TODO: kirim ke API backend
-    router.push("/psikotes");
+    setMenyimpan(true);
+    try {
+      await apiRequest("/admin/psikotes", {
+        method: "POST",
+        body: JSON.stringify({
+          judul: judul.trim(),
+          kategori,
+          deskripsi: deskripsi.trim(),
+          durasi_menit: durasi,
+          gratis_percobaan: percobaan,
+          token_cost: token,
+          is_active: aktif,
+          questions: soal.map((s) => ({
+            pertanyaan: s.teks.trim(),
+            options: s.opsi.map((o) => ({
+              teks: o.teks.trim(),
+              skor: Number(o.skor) || 0,
+            })),
+          })),
+        }),
+      });
+      router.push("/psikotes");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan tes psikotes ke server backend."
+      );
+    } finally {
+      setMenyimpan(false);
+    }
   }
 
   return (
@@ -465,15 +496,31 @@ export default function TambahSoalPsikotesPage() {
                 <h2 className="text-[17px] font-bold text-[#181B21]">Informasi Tes</h2>
               </div>
 
-              <div className="mt-6">
-                <Label>JUDUL TES</Label>
-                <input
-                  type="text"
-                  value={judul}
-                  onChange={(e) => setJudul(e.target.value)}
-                  placeholder="contoh : Tes Psikotes"
-                  className={`${inputClass} h-[38px]`}
-                />
+              <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                  <Label>JUDUL TES</Label>
+                  <input
+                    type="text"
+                    value={judul}
+                    onChange={(e) => setJudul(e.target.value)}
+                    placeholder="contoh : Tes Psikotes"
+                    className={`${inputClass} h-[38px]`}
+                  />
+                </div>
+                <div>
+                  <Label>KATEGORI TES</Label>
+                  <select
+                    value={kategori}
+                    onChange={(e) => setKategori(e.target.value)}
+                    className={`${inputClass} h-[38px]`}
+                  >
+                    <option value="Minat & Bakat">Minat &amp; Bakat</option>
+                    <option value="Logika & Numerik">Logika &amp; Numerik</option>
+                    <option value="Ketahanan Kerja">Ketahanan Kerja</option>
+                    <option value="Kepribadian">Kepribadian</option>
+                    <option value="Kesiapan Kerja">Kesiapan Kerja</option>
+                  </select>
+                </div>
               </div>
 
               <div className="mt-5">
@@ -573,10 +620,11 @@ export default function TambahSoalPsikotesPage() {
               <button
                 type="button"
                 onClick={simpan}
-                className="flex h-[42px] items-center gap-3 rounded-md bg-[#2E62EA] px-6 text-[14px] font-semibold text-white transition-colors hover:bg-[#4276E8]"
+                disabled={menyimpan}
+                className="flex h-[42px] items-center gap-3 rounded-md bg-[#2E62EA] px-6 text-[14px] font-semibold text-white transition-colors hover:bg-[#4276E8] disabled:opacity-60"
               >
                 <Save className="h-4 w-4" strokeWidth={1.75} />
-                Simpan Soal & Informasi
+                {menyimpan ? "Menyimpan..." : "Simpan Soal & Informasi"}
               </button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
+import { apiRequest, type BackendCompanyRecord } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -346,7 +347,60 @@ function ambilDetailPerusahaan(id: string): DetailPerusahaan {
 
 export default function DetailPerusahaanPage() {
   const params = useParams<{ id: string }>();
-  const d = ambilDetailPerusahaan(params.id);
+  const [detail, setDetail] = useState<DetailPerusahaan>(() => ambilDetailPerusahaan(params.id));
+
+  useEffect(() => {
+    apiRequest<{ data: BackendCompanyRecord }>(`/companies/${params.id}`)
+      .then((res) => {
+        const c = res.data;
+        if (!c) return;
+        const nama = c.nama || c.name || "Perusahaan Mitra";
+        const inisial = nama
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w: string) => w[0]?.toUpperCase() ?? "")
+          .join("") || "PT";
+        const jobs = Array.isArray(c.jobs)
+          ? c.jobs.map((j) => ({
+              id: Number(j.id),
+              posisi: j.judul || "Posisi",
+              jurusan: Array.isArray(j.tags) && j.tags.length > 0 ? j.tags.slice(0, 3) : [j.kategori || "Umum"],
+              tipe: `${j.tipe || "Magang"} / ${j.lokasi || "Indonesia"}`,
+              kuota: Number(j.kuota ?? 5),
+              batas: String(j.batas_waktu || "Terbuka").replace(/^Batas\s*:\s*/i, ""),
+              aktif: (j.status || "aktif") === "aktif",
+            }))
+          : [];
+
+        setDetail({
+          nama,
+          inisial,
+          idKemitraan: `0123-2026-${String(c.id).padStart(3, "0")}`,
+          terdaftarSejak: c.created_at || "2026",
+          verifikasi: c.source || "Verified Partner",
+          alamat: c.alamat || c.lokasi || "Indonesia",
+          website: c.website || "-",
+          email: "hrd@" + nama.toLowerCase().replace(/[^a-z0-9]+/g, "") + ".co.id",
+          totalLowongan: jobs.length,
+          lowonganAktif: Number(c.open_jobs_count ?? jobs.length),
+          siswaDiterima: 0,
+          profil: `Perusahaan mitra BKK SMKN 1 Cibinong di sektor ${c.industri || "Industri & Teknologi"}, berlokasi di ${c.lokasi || "Indonesia"}.`,
+          skala: c.industri || "Mitra Industri BKK",
+          program: "PKL / Magang & Rekrutmen Lulusan",
+          pic: {
+            nama: c.pic_nama || "Tim HRD",
+            jabatan: c.pic_jabatan || "Human Resources",
+            telepon: c.pic_telepon || "-",
+            email: "-",
+          },
+          lowongan: jobs,
+        });
+      })
+      .catch(() => {});
+  }, [params.id]);
+
+  const d = detail;
 
   const ringkasan = [
     { label: "Total Lowongan", nilai: d.totalLowongan },

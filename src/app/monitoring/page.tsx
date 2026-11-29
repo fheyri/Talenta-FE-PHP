@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -180,9 +181,6 @@ const semuaAlumni = Array.from({ length: 50 }, (_, i) => ({
   status: statusContoh[i % statusContoh.length],
   akun: "Aktif",
 }));
-
-const daftarAngkatan = Array.from(new Set(semuaAlumni.map((a) => a.angkatan))).sort((a, b) => b - a);
-const daftarJurusan = Array.from(new Set(semuaAlumni.map((a) => a.jurusan)));
 
 const PER_PAGE = 10;
 
@@ -388,11 +386,23 @@ function StatCard({
   );
 }
 
+type AlumniItem = {
+  id: number;
+  nama: string;
+  email: string;
+  angkatan: number;
+  jurusan: string;
+  status: StatusKarier;
+  akun: string;
+};
+
 function AlumniTable({
+  rows,
   angkatan,
   jurusan,
   delay,
 }: {
+  rows: AlumniItem[];
   angkatan: string;
   jurusan: string;
   delay: number;
@@ -404,7 +414,7 @@ function AlumniTable({
     setPage(1);
   }, [angkatan, jurusan]);
 
-  const hasil = semuaAlumni.filter(
+  const hasil = rows.filter(
     (a) =>
       (angkatan === "semua" || String(a.angkatan) === angkatan) &&
       (jurusan === "semua" || a.jurusan === jurusan)
@@ -537,6 +547,47 @@ function AlumniTable({
 export default function MonitoringKarierPage() {
   const [angkatan, setAngkatan] = useState("semua");
   const [jurusan, setJurusan] = useState("semua");
+  const [rows, setRows] = useState<AlumniItem[]>(semuaAlumni);
+
+  useEffect(() => {
+    apiRequest<{ data: BackendUserRecord[] }>("/admin/users?role=alumni")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        setRows(
+          res.data.map((u) => {
+            const sk = String(u.alumni_profile?.status_karier || "lainnya");
+            const statusLabel: StatusKarier =
+              sk === "bekerja"
+                ? "Bekerja"
+                : sk === "pendidikan"
+                  ? "Kuliah"
+                  : sk === "wirausaha"
+                    ? "Wirausaha"
+                    : "Lainnya";
+            return {
+              id: Number(u.id),
+              nama: u.name || "Alumni",
+              email: u.email || "-",
+              angkatan: Number(u.alumni_profile?.angkatan || 2026),
+              jurusan: u.alumni_profile?.jurusan || "SIJA",
+              status: statusLabel,
+              akun: u.is_active ? "Aktif" : "Nonaktif",
+            };
+          })
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  const angkatanOpts = Array.from(new Set(rows.map((a) => a.angkatan))).sort((a, b) => b - a);
+  const jurusanOpts = Array.from(new Set(rows.map((a) => a.jurusan)));
+  const liveStats = [
+    { ...stats[0], value: rows.length },
+    { ...stats[1], value: rows.filter((r) => r.status === "Bekerja").length },
+    { ...stats[2], value: rows.filter((r) => r.status === "Kuliah").length },
+    { ...stats[3], value: rows.filter((r) => r.status === "Wirausaha").length },
+    { ...stats[4], value: rows.filter((r) => r.status === "Lainnya").length },
+  ];
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
@@ -559,7 +610,7 @@ export default function MonitoringKarierPage() {
             <div className="flex items-center gap-4">
               <Select value={angkatan} onChange={setAngkatan}>
                 <option value="semua">Semua Angkatan</option>
-                {daftarAngkatan.map((a) => (
+                {angkatanOpts.map((a) => (
                   <option key={a} value={String(a)}>
                     Angkatan {a}
                   </option>
@@ -567,7 +618,7 @@ export default function MonitoringKarierPage() {
               </Select>
               <Select value={jurusan} onChange={setJurusan}>
                 <option value="semua">Semua Jurusan</option>
-                {daftarJurusan.map((j) => (
+                {jurusanOpts.map((j) => (
                   <option key={j} value={j}>
                     {j}
                   </option>
@@ -577,13 +628,13 @@ export default function MonitoringKarierPage() {
           </div>
 
           <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
-            {stats.map((s, i) => (
+            {liveStats.map((s, i) => (
               <StatCard key={s.title} item={s} delay={100 + i * 80} />
             ))}
           </div>
 
           <div className="mt-7 pb-4">
-            <AlumniTable angkatan={angkatan} jurusan={jurusan} delay={500} />
+            <AlumniTable rows={rows} angkatan={angkatan} jurusan={jurusan} delay={500} />
           </div>
         </main>
       </div>

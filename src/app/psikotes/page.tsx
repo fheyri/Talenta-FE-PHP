@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  apiRequest,
+  type BackendPsikotesRecord,
+  type BackendPsikotesRiwayatRecord,
+} from "@/lib/backend";
+import {
   LayoutGrid,
   Briefcase,
   Building2,
@@ -205,8 +210,12 @@ type Riwayat = {
   nama: string;
   tipe: "Siswa" | "Alumni";
   percobaan: number;
+  totalPercobaan?: number;
+  tesJudul?: string;
+  durasiPengerjaan?: string;
   status: "Selesai" | "Proses";
   skor: number | null;
+  maxSkor?: number;
   hasil: string | null;
   mulai: string;
   selesai: string;
@@ -527,19 +536,18 @@ function DetailHasilModal({ data, onClose }: { data: Riwayat; onClose: () => voi
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // Dummy: nanti ambil dari API berdasarkan data.id
   const selesai = data.status === "Selesai";
   const nama = data.nama.replace(/\s*\(.*\)\s*$/, "");
   const keterangan =
     data.tipe === "Alumni"
-      ? "Alumni Angkatan 2027 - SMKN 1 Cibinong"
-      : "Siswa Kelas XII - SMKN 1 Cibinong";
-  const namaTes = "Tes Kesiapan Kerja";
-  const totalPercobaan = 3;
-  const durasi = selesai ? "72 Menit" : "-";
+      ? "Alumni - SMKN 1 Cibinong"
+      : "Siswa - SMKN 1 Cibinong";
+  const namaTes = data.tesJudul || "Tes Psikotes";
+  const totalPercobaan = data.totalPercobaan ?? 1;
+  const durasi = data.durasiPengerjaan || (selesai ? "Selesai" : "-");
   const platform = "Aplikasi Mobile Talenta ( Android )";
   const deskripsi = selesai
-    ? "Peserta menunjukkan tingkat kesiapan kerja yang baik, disiplin, dan mampu memenuhi standar kerja umum mitra industri."
+    ? `Peserta menyelesaikan asesmen dengan kategori hasil: ${data.hasil ?? "Selesai"}.`
     : "Hasil belum tersedia karena tes masih dalam pengerjaan.";
 
   return (
@@ -626,7 +634,7 @@ function DetailHasilModal({ data, onClose }: { data: Riwayat; onClose: () => voi
               <p className="text-[10px] font-semibold uppercase text-[#2E62EA]">Total Skor Tes</p>
               <p className="mt-1 text-[24px] font-bold leading-none text-[#2E62EA]">
                 {data.skor ?? "-"}
-                <span className="ml-1.5 text-[11px] font-normal text-[#666666]">/ 100</span>
+                <span className="ml-1.5 text-[11px] font-normal text-[#666666]">/ {data.maxSkor ?? 100}</span>
               </p>
             </div>
             <div className="flex flex-col items-end gap-1.5">
@@ -671,9 +679,75 @@ function DetailHasilModal({ data, onClose }: { data: Riwayat; onClose: () => voi
 export default function ManagemenPsikotesPage() {
   const [cari, setCari] = useState("");
   const [terpilih, setTerpilih] = useState<Riwayat | null>(null);
+  const [tesList, setTesList] = useState<Tes[]>(daftarTes);
+  const [riwayatList, setRiwayatList] = useState<Riwayat[]>(daftarRiwayat);
 
   // Menu titik tiga di tabel daftar tes
   const [menu, setMenu] = useState<{ id: number; top: number; right: number } | null>(null);
+
+  const loadPsikotes = () => {
+    apiRequest<{
+      data: BackendPsikotesRecord[];
+      riwayat?: BackendPsikotesRiwayatRecord[];
+    }>("/admin/psikotes")
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          setTesList(
+            res.data.map((t) => ({
+              id: Number(t.id),
+              judul: t.judul || "Tes Psikotes",
+              jumlahSoal: Number(t.jumlah_soal ?? 0),
+              skoring: t.kategori || "Skoring Standar Industri",
+              durasi: Number(t.durasi_menit ?? 15),
+              percobaanGratis: Number(t.gratis_percobaan ?? 1),
+              token: Number(t.token_cost ?? 1),
+              aktif: Boolean(t.is_active),
+            }))
+          );
+        }
+        if (Array.isArray(res.riwayat)) {
+          setRiwayatList(
+            res.riwayat.map((r) => ({
+              id: Number(r.id),
+              nama: r.nama || "Pengguna",
+              tipe: r.tipe === "Alumni" ? "Alumni" : "Siswa",
+              percobaan: Number(r.percobaan ?? 1),
+              totalPercobaan: Number(r.total_percobaan ?? 1),
+              tesJudul: r.tes_judul || "Tes Psikotes",
+              durasiPengerjaan: r.durasi_pengerjaan || "-",
+              status: r.status === "Selesai" ? "Selesai" : "Proses",
+              skor: r.skor !== null && r.skor !== undefined ? Number(r.skor) : null,
+              maxSkor: r.max_skor ? Number(r.max_skor) : 100,
+              hasil: r.hasil ?? null,
+              mulai: r.mulai || "-",
+              selesai: r.selesai || "-",
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadPsikotes();
+  }, []);
+
+  async function toggleTes(id: number) {
+    setMenu(null);
+    try {
+      await apiRequest(`/admin/psikotes/${id}/toggle`, { method: "PATCH" });
+      loadPsikotes();
+    } catch {}
+  }
+
+  async function hapusTes(id: number, judul: string) {
+    setMenu(null);
+    if (!window.confirm(`Hapus tes "${judul}" beserta semua soalnya?`)) return;
+    try {
+      await apiRequest(`/admin/psikotes/${id}`, { method: "DELETE" });
+      loadPsikotes();
+    } catch {}
+  }
 
   // Tutup menu kalau klik di luar, scroll, ukuran layar berubah, atau tekan Esc
   useEffect(() => {
@@ -694,13 +768,13 @@ export default function ManagemenPsikotesPage() {
     };
   }, [menu]);
 
-  const menuTes = menu ? daftarTes.find((t) => t.id === menu.id) : undefined;
+  const menuTes = menu ? tesList.find((t) => t.id === menu.id) : undefined;
 
-  const totalTes = daftarTes.length;
-  const tesAktif = daftarTes.filter((t) => t.aktif).length;
+  const totalTes = tesList.length;
+  const tesAktif = tesList.filter((t) => t.aktif).length;
   const tesNonaktif = totalTes - tesAktif;
 
-  const riwayat = daftarRiwayat.filter((r) =>
+  const riwayat = riwayatList.filter((r) =>
     r.nama.toLowerCase().includes(cari.trim().toLowerCase())
   );
 
@@ -780,7 +854,7 @@ export default function ManagemenPsikotesPage() {
                 </tr>
               </thead>
               <tbody>
-                {daftarTes.map((t, i) => (
+                {tesList.map((t, i) => (
                   <tr
                     key={t.id}
                     style={tunda(550 + i * 80)}
@@ -840,7 +914,7 @@ export default function ManagemenPsikotesPage() {
 
             <div className="flex items-center justify-between border-t border-[#E8E9ED] px-4 py-3">
               <p className="text-[13px] font-semibold text-[#181B21]">
-                Menampilkan {daftarTes.length} Tes dari {totalTes} Tes Psikotes
+                Menampilkan {tesList.length} Tes dari {totalTes} Tes Psikotes
               </p>
               <div className="flex items-center gap-2">
                 <button className="flex h-9 items-center gap-2 rounded-md border border-[#E8E9ED] bg-white px-4 text-[12px] text-[#181B21] transition-colors hover:bg-[#EEF3FE]">
@@ -1001,6 +1075,22 @@ export default function ManagemenPsikotesPage() {
           >
             <Pencil className="h-4 w-4" /> Edit Tes
           </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => toggleTes(menuTes.id)}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] hover:text-[#2E62EA]"
+          >
+            <CircleCheck className="h-4 w-4" /> {menuTes.aktif ? "Nonaktifkan" : "Aktifkan"}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => hapusTes(menuTes.id, menuTes.judul)}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium text-red-600 transition-colors hover:bg-red-50"
+          >
+            Hapus Tes
+          </button>
         </div>
       )}
 

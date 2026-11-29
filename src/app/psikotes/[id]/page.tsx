@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { apiRequest } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -78,26 +79,27 @@ const tes = {
   rataDurasi: 80,
 };
 
-const kategoriKelulusan = [
-  { label: "Sangat siap", rentang: "Skor 85 - 100", warna: "bg-green-500" },
-  { label: "Siap", rentang: "Skor 70 - 84", warna: "bg-[#2E62EA]" },
-  { label: "Cukup siap", rentang: "Skor 55 - 69", warna: "bg-amber-500" },
-  { label: "Perlu pembinaan", rentang: "Skor 0 - 54", warna: "bg-red-500" },
-];
-
-type OpsiSoal = { huruf: string; teks: string; skor: number };
-type SoalTes = { id: number; teks: string; opsi: OpsiSoal[] };
-
-const daftarSoal: SoalTes[] = Array.from({ length: 2 }, (_, i) => ({
-  id: i + 1,
-  teks: "Bagaimana Anda membagi prioritas kerja saat memiliki dua tugas tenggat waktu bersamaan dari pembimbing magang?",
-  opsi: [
-    { huruf: "A", teks: "Menilai dampak urgensi tiap tugas dan mengomunikasikan timeline penyelesaian realistis", skor: 4 },
-    { huruf: "B", teks: "Menilai dampak urgensi tiap tugas dan mengomunikasikan timeline penyelesaian realistis", skor: 3 },
-    { huruf: "C", teks: "Menilai dampak urgensi tiap tugas dan mengomunikasikan timeline penyelesaian realistis", skor: 2 },
-    { huruf: "D", teks: "Menilai dampak urgensi tiap tugas dan mengomunikasikan timeline penyelesaian realistis", skor: 1 },
-  ],
-}));
+type OpsiSoal = { id?: number; huruf: string; teks: string; skor: number };
+type SoalTes = { id: number; pertanyaan?: string; teks?: string; options?: OpsiSoal[]; opsi?: OpsiSoal[] };
+type RentangSkor = { id?: number; kategori: string; min_skor: number; max_skor: number; deskripsi?: string };
+type RiwayatPsikotes = { id: number; nama: string; tipe: string; percobaan: number; status: string; skor?: number | null; hasil?: string | null; mulai: string };
+type PsikotesDetailData = {
+  id?: number | string;
+  judul: string;
+  deskripsi?: string;
+  is_active?: boolean;
+  gratis_percobaan?: number;
+  durasi_menit?: number;
+  jumlah_soal?: number;
+  format_tes?: string;
+  token_cost?: number;
+  kategori?: string;
+  jumlah_percobaan?: number;
+  total_penyelesaian?: number;
+  questions?: SoalTes[];
+  result_ranges?: RentangSkor[];
+  riwayat?: RiwayatPsikotes[];
+};
 
 // Warna badge skor: makin tinggi makin hijau, makin rendah makin merah
 const warnaSkor: Record<number, string> = {
@@ -297,7 +299,16 @@ function RingkasanItem({
   );
 }
 
-function TabInformasi() {
+const HURUF = ["A", "B", "C", "D", "E"];
+const WARNA_RANGE = ["bg-green-500", "bg-[#2E62EA]", "bg-amber-500", "bg-red-500"];
+
+function TabInformasi({
+  detail,
+  ranges,
+}: {
+  detail: PsikotesDetailData;
+  ranges: RentangSkor[];
+}) {
   return (
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_370px]">
       {/* ===== Informasi Umum Tes ===== */}
@@ -310,7 +321,7 @@ function TabInformasi() {
         </div>
 
         <p className="mt-5 rounded-md bg-[#EEF3FE] px-4 py-3.5 text-[13px] text-[#666666]">
-          {tes.deskripsi}
+          {detail.deskripsi || "Belum ada deskripsi untuk tes psikotes ini."}
         </p>
 
         <p className="mt-4 flex items-center gap-3 rounded-md bg-[#EEF3FE] px-4 py-3 text-[13px] font-medium text-[#2E62EA]">
@@ -319,27 +330,27 @@ function TabInformasi() {
         </p>
 
         <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-6 px-1 sm:grid-cols-2">
-          <Field label="Judul Tes">{tes.judul}</Field>
+          <Field label="Judul Tes">{detail.judul}</Field>
           <Field label="Status Tes">
             <span
               className={`inline-block rounded border px-2 py-0.5 text-[10px] font-semibold ${
-                tes.aktif
+                detail.is_active
                   ? "border-emerald-600 bg-green-50 text-emerald-700"
                   : "border-[#D9DBE1] bg-[#F6F7F8] text-[#666666]"
               }`}
             >
-              {tes.aktif ? "Aktif" : "Nonaktif"}
+              {detail.is_active ? "Aktif" : "Nonaktif"}
             </span>
           </Field>
 
-          <Field label="Percobaan Gratis">{tes.percobaanGratis} Kali kesempatan pengerjaan</Field>
-          <Field label="Durasi Pengerjaan">{tes.durasi} MENIT</Field>
+          <Field label="Percobaan Gratis">{detail.gratis_percobaan} Kali kesempatan pengerjaan</Field>
+          <Field label="Durasi Pengerjaan">{detail.durasi_menit} MENIT</Field>
 
-          <Field label="Total Soal Terdaftar">{tes.totalSoal} Soal Pilihan Ganda</Field>
-          <Field label="Token per Percobaan">{tes.token} Token</Field>
+          <Field label="Total Soal Terdaftar">{detail.jumlah_soal} Soal {detail.format_tes || "Pilihan Ganda"}</Field>
+          <Field label="Token per Percobaan">{detail.token_cost} Token</Field>
 
-          <Field label="Tanggal Dibuat">{tes.dibuat}</Field>
-          <Field label="Terakhir Diperbarui">{tes.diperbarui}</Field>
+          <Field label="Kategori">{detail.kategori || "Minat & Bakat"}</Field>
+          <Field label="Jumlah Percobaan Peserta">{detail.jumlah_percobaan ?? 0} Kali</Field>
         </div>
       </section>
 
@@ -348,33 +359,35 @@ function TabInformasi() {
         <h2 className="px-1 text-[15px] font-bold text-[#181B21]">Ringkasan Konfigurasi</h2>
 
         <div className="mt-3 space-y-3">
-          <RingkasanItem label="Total Soal" value={tes.totalSoal} note="Butir soal berbobot" />
-          <RingkasanItem label="Rentang Skoring" value={tes.rentangSkoring} note="Kategori kelulusan" />
+          <RingkasanItem label="Total Soal" value={detail.jumlah_soal ?? 0} note="Butir soal berbobot" />
+          <RingkasanItem label="Rentang Skoring" value={ranges.length} note="Kategori kelulusan" />
           <RingkasanItem
             label="Total Penyelesaian"
-            value={tes.totalPenyelesaian}
-            note="Kali dikerjakan siswa / alumni"
+            value={detail.total_penyelesaian ?? 0}
+            note="Kali diselesaikan siswa / alumni"
           />
           <RingkasanItem
-            label="Rata Rata Durasi"
-            value={tes.rataDurasi}
+            label="Durasi Tes"
+            value={detail.durasi_menit ?? 15}
             unit="Menit"
-            note="Butir soal berbobot"
+            note="Batas waktu pengerjaan"
           />
         </div>
 
         <h3 className="mt-6 px-1 text-[15px] font-bold text-[#181B21]">
-          {kategoriKelulusan.length} Kategori Kelulusan
+          {ranges.length} Kategori Kelulusan
         </h3>
         <ul className="mt-3 space-y-2">
-          {kategoriKelulusan.map((k) => (
+          {ranges.map((k, idx) => (
             <li
-              key={k.label}
+              key={k.id ?? k.kategori}
               className="flex items-center gap-3 rounded-md bg-[#EEF3FE]/70 px-3 py-2.5 text-[12px]"
             >
-              <span className={`h-2 w-2 shrink-0 rounded-full ${k.warna}`} />
-              <span className="flex-1 font-medium text-[#181B21]">{k.label}</span>
-              <span className="text-[10px] text-[#666666]">{k.rentang}</span>
+              <span className={`h-2 w-2 shrink-0 rounded-full ${WARNA_RANGE[idx % WARNA_RANGE.length]}`} />
+              <span className="flex-1 font-medium text-[#181B21]">{k.kategori}</span>
+              <span className="text-[10px] text-[#666666]">
+                Skor {k.min_skor} - {k.max_skor}
+              </span>
             </li>
           ))}
         </ul>
@@ -385,48 +398,46 @@ function TabInformasi() {
 
 /* ============================ TAB: SOAL ============================ */
 
-function TabSoal() {
+function TabSoal({ testId, questions }: { testId: string; questions: SoalTes[] }) {
   return (
     <div className="max-w-[880px] space-y-4">
-      {/* Header daftar soal */}
       <section className="flex items-center justify-between rounded-xl border border-[#E8E9ED] bg-white px-4 py-3">
         <div className="flex items-center gap-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#DCE6FD] text-[#2E62EA]">
             <ClipboardList className="h-4 w-4" strokeWidth={1.75} />
           </span>
-          <h2 className="text-[17px] font-bold text-[#181B21]">Daftar Soal Terdaftar</h2>
+          <h2 className="text-[17px] font-bold text-[#181B21]">Daftar Soal Terdaftar ({questions.length})</h2>
         </div>
 
         <Link
-          href="/psikotes/tambah"
+          href={`/psikotes/${testId}/edit`}
           className="flex h-[38px] items-center gap-2 rounded-md bg-[#DCE6FD] px-5 text-[13px] font-semibold text-[#2E62EA] transition-colors hover:bg-[#c9d9fb]"
         >
           <Plus className="h-4 w-4" strokeWidth={2.25} />
-          Tambah Soal
+          Kelola / Edit Soal
         </Link>
       </section>
 
-      {/* Daftar soal */}
-      {daftarSoal.map((s, i) => (
-        <section key={s.id} className="rounded-xl border border-[#E8E9ED] bg-white px-3 py-3">
+      {questions.map((s, i) => (
+        <section key={s.id ?? i} className="rounded-xl border border-[#E8E9ED] bg-white px-3 py-3">
           <div className="flex items-center gap-3">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#2E62EA] text-[13px] font-semibold text-white">
               {i + 1}
             </span>
-            <p className="text-[14px] font-bold text-[#181B21]">{s.teks}</p>
+            <p className="text-[14px] font-bold text-[#181B21]">{s.pertanyaan}</p>
           </div>
 
           <div className="mt-3 space-y-2.5">
-            {s.opsi.map((o) => (
-              <div key={o.huruf} className="flex items-center gap-3">
+            {(s.options ?? []).map((o, oi) => (
+              <div key={o.id ?? oi} className="flex items-center gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EEF3FE] text-[14px] font-semibold text-[#2E62EA]">
-                  {o.huruf}
+                  {HURUF[oi] ?? String.fromCharCode(65 + oi)}
                 </span>
                 <p className="flex-1 rounded-md border border-[#D9DBE1] bg-white px-3 py-2 text-[12px] text-[#181B21]">
                   {o.teks}
                 </p>
                 <span
-                  className={`w-[54px] shrink-0 rounded-md py-1 text-center text-[11px] font-semibold ${
+                  className={`w-[58px] shrink-0 rounded-md py-1 text-center text-[11px] font-semibold ${
                     warnaSkor[o.skor] ?? "bg-[#F6F7F8] text-[#666666]"
                   }`}
                 >
@@ -438,21 +449,83 @@ function TabSoal() {
         </section>
       ))}
 
-      {daftarSoal.length === 0 && (
+      {questions.length === 0 && (
         <div className="rounded-xl border border-[#E8E9ED] bg-white px-6 py-16 text-center text-[14px] text-[#666666]">
-          Belum ada soal. Klik Tambah Soal untuk membuat soal pertama.
+          Belum ada soal. Klik Kelola / Edit Soal untuk menambahkan soal psikotes.
         </div>
       )}
     </div>
   );
 }
 
-/* ============================ TAB KOSONG (sementara) ============================ */
-
-function TabKosong({ nama }: { nama: string }) {
+function TabSkor({ ranges }: { ranges: RentangSkor[] }) {
   return (
-    <div className="rounded-2xl border border-[#E8E9ED] bg-white px-6 py-16 text-center text-[14px] text-[#666666]">
-      Halaman <b className="text-[#181B21]">{nama}</b> belum dibuat.
+    <div className="max-w-[780px] rounded-2xl border border-[#E8E9ED] bg-white p-6">
+      <h2 className="text-[17px] font-bold text-[#181B21]">Aturan Rentang Skor &amp; Kategori Hasil</h2>
+      <p className="mt-1 text-[13px] text-[#666666]">
+        Kategori hasil otomatis diberikan kepada peserta mobile sesuai total akumulasi skor jawaban.
+      </p>
+      <div className="mt-5 space-y-3">
+        {ranges.map((r, idx) => (
+          <div
+            key={r.id ?? idx}
+            className="flex items-start justify-between gap-4 rounded-xl border border-[#E8E9ED] bg-[#EEF3FE]/40 p-4"
+          >
+            <div>
+              <p className="text-[14px] font-bold text-[#181B21]">{r.kategori}</p>
+              {r.deskripsi && <p className="mt-1 text-[12px] text-[#666666]">{r.deskripsi}</p>}
+            </div>
+            <span className="shrink-0 rounded-lg bg-[#DCE6FD] px-3 py-1.5 text-[12px] font-bold text-[#2E62EA]">
+              Skor {r.min_skor} – {r.max_skor}
+            </span>
+          </div>
+        ))}
+        {ranges.length === 0 && (
+          <p className="text-[13px] text-[#666666]">
+            Belum ada rentang khusus; sistem menggunakan kategori persentase otomatis saat peserta submit.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TabRiwayat({ riwayat }: { riwayat: RiwayatPsikotes[] }) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-[#E8E9ED] bg-white">
+      <table className="w-full text-left text-[13px]">
+        <thead className="border-b border-[#E8E9ED] bg-[#EEF3FE]/60 text-[11px] uppercase text-[#181B21]">
+          <tr>
+            <th className="px-5 py-4">Nama Peserta</th>
+            <th className="px-4 py-4">Tipe</th>
+            <th className="px-4 py-4">Percobaan</th>
+            <th className="px-4 py-4">Status</th>
+            <th className="px-4 py-4">Skor</th>
+            <th className="px-4 py-4">Kategori Hasil</th>
+            <th className="px-4 py-4">Mulai</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[#E8E9ED]">
+          {riwayat.map((r) => (
+            <tr key={r.id}>
+              <td className="px-5 py-3.5 font-semibold text-[#181B21]">{r.nama}</td>
+              <td className="px-4 py-3.5 text-[#666666]">{r.tipe}</td>
+              <td className="px-4 py-3.5">Percobaan {r.percobaan}</td>
+              <td className="px-4 py-3.5">{r.status}</td>
+              <td className="px-4 py-3.5 font-bold text-[#2E62EA]">{r.skor ?? "-"}</td>
+              <td className="px-4 py-3.5">{r.hasil ?? "Dalam pengerjaan"}</td>
+              <td className="px-4 py-3.5 text-[#666666]">{r.mulai}</td>
+            </tr>
+          ))}
+          {riwayat.length === 0 && (
+            <tr>
+              <td colSpan={7} className="px-6 py-12 text-center text-[#666666]">
+                Belum ada peserta yang mengerjakan tes psikotes ini.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -462,9 +535,40 @@ function TabKosong({ nama }: { nama: string }) {
 export default function DetailPsikotesPage() {
   const params = useParams<{ id: string }>();
   const [tab, setTab] = useState<TabKey>("info");
+  const [detail, setDetail] = useState<PsikotesDetailData | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  // TODO: ambil data tes dari API pakai params.id
-  void params;
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ data: PsikotesDetailData }>(`/admin/psikotes/${params.id}`)
+      .then((res) => {
+        if (active) setDetail(res.data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [params.id]);
+
+  const activeData = detail ?? {
+    judul: tes.judul,
+    deskripsi: tes.deskripsi,
+    is_active: tes.aktif,
+    gratis_percobaan: tes.percobaanGratis,
+    durasi_menit: tes.durasi,
+    jumlah_soal: tes.totalSoal,
+    token_cost: tes.token,
+    kategori: "Minat & Bakat",
+    format_tes: "Pilihan Ganda",
+    jumlah_percobaan: tes.totalPenyelesaian,
+    total_penyelesaian: tes.totalPenyelesaian,
+    questions: [],
+    result_ranges: [],
+    riwayat: [],
+  };
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
@@ -474,39 +578,63 @@ export default function DetailPsikotesPage() {
         <Topbar />
 
         <main className="flex-1 overflow-y-auto px-10 py-8">
-          <h1 className="text-[28px] font-bold text-[#181B21]">Detail Tes Psikotes</h1>
-          <p className="mt-2 text-[13px] text-[#666666]">
-            Detail konfigurasi, parameter pelaksanaan, dan informasi umum tes psikotes.
-          </p>
-
-          {/* Tab */}
-          <div className="mt-6 flex items-center gap-7">
-            {tabs.map((t) => {
-              const Icon = t.icon;
-              const aktif = tab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  onClick={() => setTab(t.key)}
-                  className={`flex items-center gap-2 border-b-2 pb-2 text-[13px] font-semibold transition-colors ${
-                    aktif
-                      ? "border-[#2E62EA] text-[#2E62EA]"
-                      : "border-transparent text-[#181B21] hover:text-[#2E62EA]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" strokeWidth={1.75} />
-                  {t.label}
-                </button>
-              );
-            })}
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Link href="/psikotes" className="text-[13px] font-medium text-[#2E62EA] hover:underline">
+                &larr; Kembali ke Daftar Psikotes
+              </Link>
+              <h1 className="mt-2 text-[28px] font-bold text-[#181B21]">Detail Tes Psikotes</h1>
+              <p className="mt-1 text-[13px] text-[#666666]">
+                Detail konfigurasi, daftar soal, parameter skoring, dan riwayat pengerjaan peserta.
+              </p>
+            </div>
+            <Link
+              href={`/psikotes/${params.id}/edit`}
+              className="mt-4 flex h-10 items-center gap-2 rounded-lg bg-[#2E62EA] px-5 text-[13px] font-semibold text-white hover:bg-[#4276E8]"
+            >
+              <SquarePen className="h-4 w-4" /> Edit Tes &amp; Soal
+            </Link>
           </div>
 
-          <div className="mt-5 pb-6">
-            {tab === "info" && <TabInformasi />}
-            {tab === "soal" && <TabSoal />}
-            {tab === "skor" && <TabKosong nama="Skor Jawaban" />}
-            {tab === "riwayat" && <TabKosong nama="Riwayat Hasil" />}
-          </div>
+          {loading ? (
+            <div className="mt-8 rounded-xl border border-[#E8E9ED] bg-white p-8 text-[14px] text-[#666666]">
+              Memuat detail tes psikotes...
+            </div>
+          ) : (
+            <>
+              <div className="mt-6 flex items-center gap-7">
+                {tabs.map((t) => {
+                  const Icon = t.icon;
+                  const aktif = tab === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      onClick={() => setTab(t.key)}
+                      className={`flex items-center gap-2 border-b-2 pb-2 text-[13px] font-semibold transition-colors ${
+                        aktif
+                          ? "border-[#2E62EA] text-[#2E62EA]"
+                          : "border-transparent text-[#181B21] hover:text-[#2E62EA]"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" strokeWidth={1.75} />
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 pb-6">
+                {tab === "info" && (
+                  <TabInformasi detail={activeData} ranges={activeData.result_ranges ?? []} />
+                )}
+                {tab === "soal" && (
+                  <TabSoal testId={params.id} questions={activeData.questions ?? []} />
+                )}
+                {tab === "skor" && <TabSkor ranges={activeData.result_ranges ?? []} />}
+                {tab === "riwayat" && <TabRiwayat riwayat={activeData.riwayat ?? []} />}
+              </div>
+            </>
+          )}
         </main>
       </div>
     </div>
