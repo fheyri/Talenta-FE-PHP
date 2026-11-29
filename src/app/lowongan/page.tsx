@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { apiRequest, type BackendJobRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -388,18 +389,39 @@ function StatCard({ item, delay }: { item: (typeof stats)[number]; delay: number
   );
 }
 
-function JobTable({ delay }: { delay: number }) {
+type JobRow = {
+  id: number;
+  posisi: string;
+  tipe: string;
+  perusahaan: string;
+  lokasi: string;
+  kategori: string;
+  deadline: string;
+  status: string;
+  rawStatus: string;
+};
+
+function JobTable({
+  delay,
+  onMeta,
+}: {
+  delay: number;
+  onMeta?: (meta: { total: number; aktif: number; draft: number; expired: number }) => void;
+}) {
   const [page, setPage] = useState(1);
   const [menu, setMenu] = useState<{ id: number; top: number; right: number } | null>(null);
-  const [items, setItems] = useState<any[]>(semuaLowongan);
+  const [items, setItems] = useState<JobRow[]>(semuaLowongan.map((j) => ({ ...j, rawStatus: "aktif" })));
 
-  useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
-    fetch(`${apiUrl}/jobs`)
-      .then((res) => res.json())
+  const loadJobs = () => {
+    apiRequest<{ data: BackendJobRecord[]; meta?: { total: number; aktif: number; draft: number; expired: number } }>(
+      "/jobs?status=semua"
+    )
       .then((json) => {
-        if (json && Array.isArray(json.data) && json.data.length > 0) {
-          const mapped = json.data.map((j: any) => ({
+        if (json.meta && onMeta) {
+          onMeta(json.meta);
+        }
+        if (json && Array.isArray(json.data)) {
+          const mapped: JobRow[] = json.data.map((j) => ({
             id: j.id,
             posisi: j.judul || "Posisi",
             tipe: `${j.tipe || "Magang"} • SMK/D3`,
@@ -407,13 +429,39 @@ function JobTable({ delay }: { delay: number }) {
             lokasi: j.lokasi || "Indonesia",
             kategori: j.kategori || "Umum",
             deadline: j.batas_waktu || "Terbuka",
-            status: "Aktif",
+            status: j.status_label || (j.status === "draft" ? "Draft" : j.status === "expired" ? "Expired" : "Aktif"),
+            rawStatus: j.status || "aktif",
           }));
           setItems(mapped);
         }
       })
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function ubahStatus(id: number, statusBaru: "aktif" | "expired" | "draft") {
+    setMenu(null);
+    try {
+      await apiRequest(`/jobs/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: statusBaru }),
+      });
+      loadJobs();
+    } catch {}
+  }
+
+  async function hapusJob(id: number, posisi: string) {
+    setMenu(null);
+    if (!window.confirm(`Hapus lowongan "${posisi}"?`)) return;
+    try {
+      await apiRequest(`/jobs/${id}`, { method: "DELETE" });
+      loadJobs();
+    } catch {}
+  }
 
   // Tutup menu kalau klik di luar, scroll, atau ukuran layar berubah
   useEffect(() => {
@@ -429,11 +477,12 @@ function JobTable({ delay }: { delay: number }) {
     };
   }, [menu]);
 
-  const totalPages = Math.ceil(items.length / PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(items.length / PER_PAGE));
   const mulai = (page - 1) * PER_PAGE;
   const data = items.slice(mulai, mulai + PER_PAGE);
-  const dari = mulai + 1;
+  const dari = items.length === 0 ? 0 : mulai + 1;
   const sampai = Math.min(mulai + PER_PAGE, items.length);
+  const menuJob = menu ? items.find((x) => x.id === menu.id) : undefined;
 
   return (
     <section
@@ -478,7 +527,15 @@ function JobTable({ delay }: { delay: number }) {
                 </td>
                 <td className="px-6 py-5 text-[#666666]">{j.deadline}</td>
                 <td className="px-6 py-5">
-                  <span className="rounded-md border border-green-300 bg-green-50 px-3 py-1 text-sm font-medium text-green-700">
+                  <span
+                    className={`rounded-md border px-3 py-1 text-sm font-medium ${
+                      j.status === "Aktif"
+                        ? "border-green-300 bg-green-50 text-green-700"
+                        : j.status === "Draft"
+                          ? "border-[#D9DBE1] bg-[#F6F7F8] text-[#666666]"
+                          : "border-red-200 bg-red-50 text-red-600"
+                    }`}
+                  >
                     {j.status}
                   </span>
                 </td>
@@ -563,8 +620,22 @@ function JobTable({ delay }: { delay: number }) {
 >
   <Pencil className="h-4 w-4" /> Edit Lowongan
 </Link>
-          <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium text-[#666666] transition-colors hover:bg-[#EEF3FE]">
-            <Archive className="h-4 w-4" /> Arsipkan Lowongan
+          <button
+            type="button"
+            onClick={() =>
+              ubahStatus(menu.id, menuJob?.rawStatus === "aktif" ? "expired" : "aktif")
+            }
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium text-[#666666] transition-colors hover:bg-[#EEF3FE] hover:text-[#2E62EA]"
+          >
+            <Archive className="h-4 w-4" />{" "}
+            {menuJob?.rawStatus === "aktif" ? "Arsipkan Lowongan" : "Aktifkan Lowongan"}
+          </button>
+          <button
+            type="button"
+            onClick={() => hapusJob(menu.id, menuJob?.posisi ?? "Lowongan")}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium text-red-600 transition-colors hover:bg-red-50"
+          >
+            Hapus Lowongan
           </button>
         </div>
       )}
@@ -576,6 +647,16 @@ function JobTable({ delay }: { delay: number }) {
 
 export default function LowonganPage() {
   const [periode, setPeriode] = useState("Bulan ini");
+  const [meta, setMeta] = useState<{ total: number; aktif: number; draft: number; expired: number } | null>(null);
+
+  const liveStats = meta
+    ? [
+        { title: "TOTAL LOWONGAN", value: meta.total, icon: Briefcase, badge: "Live DB", note: `${meta.aktif} Aktif saat ini` },
+        { title: "LOWONGAN AKTIF", value: meta.aktif, icon: CircleCheck, badge: "Sedang tayang", note: "Tayang di portal siswa" },
+        { title: "LOWONGAN DRAFT", value: meta.draft, icon: FileText, note: "Draft belum terbit" },
+        { title: "LOWONGAN EXPIRED", value: meta.expired, icon: CalendarX, note: "Batas waktu lewat / diarsipkan" },
+      ]
+    : stats;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
@@ -602,13 +683,13 @@ export default function LowonganPage() {
           </div>
 
           <div className="mt-9 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-            {stats.map((s, i) => (
+            {liveStats.map((s, i) => (
               <StatCard key={s.title} item={s} delay={100 + i * 80} />
             ))}
           </div>
 
           <div className="mt-9 pb-4">
-            <JobTable delay={450} />
+            <JobTable delay={450} onMeta={setMeta} />
           </div>
         </main>
       </div>

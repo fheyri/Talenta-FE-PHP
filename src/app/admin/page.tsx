@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -505,9 +506,35 @@ export default function ManajemenAdminPage() {
   const [admins, setAdmins] = useState<Admin[]>(dataAwal);
   const [filter, setFilter] = useState("semua");
 
+  const loadAdmins = () => {
+    apiRequest<{ data: BackendUserRecord[] }>("/admin/users?role=admin")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        setAdmins(
+          res.data.map((u) => ({
+            id: Number(u.id),
+            nama: u.name || "Admin",
+            email: u.email || "-",
+            role: u.role === "super_admin" ? "Super Admin" : "Admin",
+            aktif: Boolean(u.is_active),
+            dibuat: u.created_at || "-",
+          }))
+        );
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadAdmins();
+  }, []);
+
   // Aktif <-> Nonaktif (Super Admin tidak bisa diubah)
-  function toggle(id: number) {
+  async function toggle(id: number) {
     setAdmins((prev) => prev.map((a) => (a.id === id ? { ...a, aktif: !a.aktif } : a)));
+    try {
+      await apiRequest(`/admin/admins/${id}/toggle`, { method: "PATCH" });
+      loadAdmins();
+    } catch {}
   }
 
   const totalAdmin = admins.length;

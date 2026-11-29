@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -347,15 +348,53 @@ export default function EditAdminPage() {
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
 
-  // Nanti ganti dengan fetch ke API berdasarkan id
-  const admin = dataAdmin.find((a) => a.id === Number(id));
-
+  const [admin, setAdmin] = useState<Admin | undefined>(() =>
+    dataAdmin.find((a) => a.id === Number(id))
+  );
+  const [loading, setLoading] = useState(true);
   const [nama, setNama] = useState(admin?.nama ?? "");
   const [email, setEmail] = useState(admin?.email ?? "");
   const [password, setPassword] = useState("");
   const [konfirmasi, setKonfirmasi] = useState("");
   const [aktif, setAktif] = useState(admin?.aktif ?? true);
   const [errors, setErrors] = useState<Errors>({});
+  const [submitError, setSubmitError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    apiRequest<{ data: BackendUserRecord }>(`/admin/users/${id}`)
+      .then((res) => {
+        const u = res.data;
+        if (!u) return;
+        const loaded: Admin = {
+          id: Number(u.id),
+          nama: u.name || "",
+          email: u.email || "",
+          role: u.role === "super_admin" ? "Super Admin" : "Admin",
+          aktif: Boolean(u.is_active),
+        };
+        setAdmin(loaded);
+        setNama(loaded.nama);
+        setEmail(loaded.email);
+        setAktif(loaded.aktif);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading && !admin) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar />
+          <main className="flex-1 px-10 py-12 text-[14px] text-[#666666]">
+            Memuat akun admin...
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   if (!admin) {
     return (
@@ -396,23 +435,31 @@ export default function EditAdminPage() {
     return e;
   }
 
-  function simpan(ev: React.FormEvent) {
+  async function simpan(ev: React.FormEvent) {
     ev.preventDefault();
     const e = validasi();
     setErrors(e);
     if (Object.keys(e).length > 0) return;
 
-    // TODO: kirim ke API backend. Jangan simpan password di sisi client.
-    // Kirim password hanya kalau diisi (kosong = tidak diubah).
-    console.log({
-      id: admin!.id,
-      nama: nama.trim(),
-      email: email.trim(),
-      status: aktif ? "Aktif" : "Nonaktif",
-      gantiPassword: password.length > 0,
-    });
-
-    router.push("/admin");
+    setSubmitError("");
+    setSaving(true);
+    try {
+      await apiRequest(`/admin/admins/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: nama.trim(),
+          email: email.trim(),
+          role: superAdmin ? "super_admin" : "admin",
+          is_active: aktif,
+          ...(password ? { password } : {}),
+        }),
+      });
+      router.push("/admin");
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Gagal memperbarui admin.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -530,6 +577,12 @@ export default function EditAdminPage() {
               </div>
             </section>
 
+            {submitError && (
+              <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
+                {submitError}
+              </p>
+            )}
+
             <div className="mt-5 flex items-center justify-end gap-3 pb-6">
               <Link
                 href="/admin"
@@ -539,10 +592,11 @@ export default function EditAdminPage() {
               </Link>
               <button
                 type="submit"
-                className="flex h-12 items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[14px] font-semibold text-white hover:bg-[#4276E8]"
+                disabled={saving}
+                className="flex h-12 items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[14px] font-semibold text-white hover:bg-[#4276E8] disabled:opacity-60"
               >
                 <Save className="h-5 w-5" strokeWidth={1.75} />
-                Simpan Perubahan
+                {saving ? "Menyimpan..." : "Simpan Perubahan"}
               </button>
             </div>
           </form>

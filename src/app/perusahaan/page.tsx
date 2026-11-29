@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, MotionConfig, type Variants } from "framer-motion";
+import { apiRequest, type BackendCompanyRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -459,12 +460,10 @@ export default function PerusahaanPage() {
   const [halaman, setHalaman] = useState(1);
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
-    fetch(`${apiUrl}/companies`)
-      .then((res) => res.json())
+    apiRequest<{ data: BackendCompanyRecord[] }>("/companies")
       .then((res) => {
         if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          const mapped: Perusahaan[] = res.data.map((c: any) => ({
+          const mapped: Perusahaan[] = res.data.map((c) => ({
             id: c.id,
             nama: c.nama || c.name || "Perusahaan Mitra",
             kode: `0123-2026-${String(c.id).padStart(3, "0")}`,
@@ -535,7 +534,20 @@ export default function PerusahaanPage() {
 
         {/* 4 kartu */}
         <div className="mt-9 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => {
+          {stats
+            .map((s, idx) => {
+              const totalOpenJobs = data.reduce((acc, p) => acc + (p.lowonganAktif || 0), 0);
+              const val =
+                idx === 0
+                  ? String(data.length)
+                  : idx === 1
+                    ? String(data.filter((p) => p.aktif).length)
+                    : idx === 2
+                      ? String(totalOpenJobs)
+                      : String(data.length);
+              return { ...s, value: loading ? s.value : val };
+            })
+            .map((s) => {
             const Icon = s.icon;
             return (
               <motion.div

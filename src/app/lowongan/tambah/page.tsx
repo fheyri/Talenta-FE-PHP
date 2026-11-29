@@ -364,6 +364,10 @@ export default function TambahLowonganPage() {
       formData.append("kategori", form.kategori);
       formData.append("jenis", form.jenis);
       formData.append("lokasi", form.lokasi);
+      formData.append("kuota", form.kuota || "");
+      formData.append("uangSaku", form.uangSaku || "");
+      formData.append("tanggungJawab", form.tanggungJawab || "");
+      formData.append("skills", JSON.stringify(skills));
       formData.append("deskripsi", form.deskripsi || "");
       formData.append("pesan_notifikasi", form.pesanNotifikasi || `Ada lowongan baru nih di ${form.perusahaan}! Cek posisi ${form.posisi} sekarang.`);
       formData.append("keterangan", form.pesanNotifikasi || "");

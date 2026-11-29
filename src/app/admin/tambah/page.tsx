@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { apiRequest } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -285,6 +286,8 @@ export default function TambahAdminPage() {
   const [password, setPassword] = useState("");
   const [konfirmasi, setKonfirmasi] = useState("");
   const [errors, setErrors] = useState<Errors>({});
+  const [submitError, setSubmitError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   function validasi(): Errors {
     const e: Errors = {};
@@ -298,16 +301,31 @@ export default function TambahAdminPage() {
     return e;
   }
 
-  function simpan(ev: React.FormEvent) {
+  async function simpan(ev: React.FormEvent) {
     ev.preventDefault();
     const e = validasi();
     setErrors(e);
     if (Object.keys(e).length > 0) return;
 
-    // TODO: kirim ke API backend. Jangan simpan password di sisi client.
-    console.log({ nama: nama.trim(), email: email.trim(), role: "Admin", status: "Aktif" });
-
-    router.push("/admin");
+    setSubmitError("");
+    setSaving(true);
+    try {
+      await apiRequest("/admin/admins", {
+        method: "POST",
+        body: JSON.stringify({
+          name: nama.trim(),
+          email: email.trim(),
+          password,
+          role: "admin",
+          is_active: true,
+        }),
+      });
+      router.push("/admin");
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Gagal menambahkan admin.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -404,6 +422,12 @@ export default function TambahAdminPage() {
               </div>
             </section>
 
+            {submitError && (
+              <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
+                {submitError}
+              </p>
+            )}
+
             <div className="mt-5 flex items-center justify-end gap-3 pb-6">
               <Link
                 href="/admin"
@@ -413,10 +437,11 @@ export default function TambahAdminPage() {
               </Link>
               <button
                 type="submit"
-                className="flex h-12 items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[14px] font-semibold text-white hover:bg-[#4276E8]"
+                disabled={saving}
+                className="flex h-12 items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[14px] font-semibold text-white hover:bg-[#4276E8] disabled:opacity-60"
               >
                 <CircleUser className="h-5 w-5" strokeWidth={1.75} />
-                Buat Akun Admin
+                {saving ? "Menyimpan..." : "Buat Akun Admin"}
               </button>
             </div>
           </form>

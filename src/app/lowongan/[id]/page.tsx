@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { apiRequest, type BackendJobRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -289,7 +290,69 @@ function InfoCard({
 export default function DetailLowonganPage() {
   const { id } = useParams<{ id: string }>();
   const [status, setStatus] = useState<"Aktif" | "Draft">("Aktif");
-  const d = lowongan;
+  const [detail, setDetail] = useState<typeof lowongan & { posterUrl?: string | null; rawStatus?: string }>(lowongan);
+
+  useEffect(() => {
+    apiRequest<{ data: BackendJobRecord }>(`/jobs/${id}`)
+      .then((res) => {
+        const j = res.data;
+        if (!j) return;
+        const nextStatus: "Aktif" | "Draft" = j.status === "draft" ? "Draft" : "Aktif";
+        setStatus(nextStatus);
+        setDetail({
+          id: `#JOB-${String(j.id).padStart(4, "0")}`,
+          posisi: j.judul || "Lowongan Kerja",
+          jurusan: (Array.isArray(j.tags) && j.tags.length > 0 ? j.tags.join(" • ") : j.kategori) || "Semua Jurusan",
+          perusahaan: j.nama_perusahaan || "Perusahaan Mitra",
+          bidang: j.industri_perusahaan || j.kategori || "Mitra Industri",
+          diposting: j.waktu_posting || "Baru saja",
+          kuota: j.kuota ? `${j.kuota} Siswa` : "Terbuka",
+          uangSaku: j.gaji || "Sesuai ketentuan perusahaan",
+          periode: j.durasi || "6 Bulan",
+          periodeNote: j.tipe || "Magang",
+          batas: String(j.batas_waktu || "Terbuka").replace(/^Batas\s*:\s*/i, ""),
+          sisa: j.status_label || "Aktif",
+          lokasi: j.lokasi || "Indonesia",
+          alamat: j.lokasi || "Indonesia",
+          website: j.apply_url || "https://talenta.smkn1cibinong.sch.id",
+          deadline: String(j.batas_waktu || "Terbuka").replace(/^Batas\s*:\s*/i, ""),
+          poster: {
+            nama: j.poster_name || "Poster belum diunggah",
+            info: j.poster_url ? "Gambar Poster Tersedia" : "Tidak ada poster",
+            size: j.poster_url ? "Siap ditampilkan di Mobile" : "-",
+          },
+          posterUrl: j.poster_url ?? null,
+          rawStatus: j.status || "aktif",
+          hr: {
+            nama: j.kontak_hr_nama || "Tim HRD",
+            telp: j.kontak_hr_telp || "-",
+          },
+          deskripsi: j.deskripsi || "-",
+          persyaratan: [
+            ...(j.kualifikasi ? [{ judul: "Kualifikasi & Persyaratan", isi: String(j.kualifikasi) }] : []),
+            ...(j.tanggung_jawab ? [{ judul: "Tanggung Jawab", isi: String(j.tanggung_jawab) }] : []),
+          ],
+        });
+      })
+      .catch(() => {});
+  }, [id]);
+
+  async function ubahStatus(next: "aktif" | "draft" | "expired") {
+    try {
+      const res = await apiRequest<{ data: BackendJobRecord }>(`/jobs/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: next }),
+      });
+      setStatus(next === "draft" ? "Draft" : "Aktif");
+      setDetail((prev) => ({
+        ...prev,
+        rawStatus: res.data?.status ?? next,
+        sisa: res.data?.status_label ?? (next === "expired" ? "Expired" : next === "draft" ? "Draft" : "Aktif"),
+      }));
+    } catch {}
+  }
+
+  const d = detail;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
@@ -305,7 +368,7 @@ export default function DetailLowonganPage() {
             <ChevronRight className="h-4 w-4 text-[#666666]" />
             <a href="/lowongan" className="text-[#666666] hover:text-[#2E62EA]">Lowongan</a>
             <ChevronRight className="h-4 w-4 text-[#666666]" />
-            <span className="font-medium text-[#2E62EA]">UI UX Designer</span>
+            <span className="font-medium text-[#2E62EA]">{d.posisi}</span>
           </nav>
 
           {/* Header lowongan */}
@@ -331,7 +394,7 @@ export default function DetailLowonganPage() {
                     {(["Aktif", "Draft"] as const).map((s) => (
                       <button
                         key={s}
-                        onClick={() => setStatus(s)}
+                        onClick={() => ubahStatus(s === "Aktif" ? "aktif" : "draft")}
                         className={`rounded-md px-4 py-1 font-medium transition-colors ${
                           status === s ? "bg-white text-[#181B21] shadow-sm" : "text-[#666666]"
                         }`}
@@ -352,8 +415,13 @@ export default function DetailLowonganPage() {
               </div>
 
               <div className="flex shrink-0 items-center gap-3">
-                <button className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[14px] font-medium text-[#666666] hover:bg-[#EEF3FE]">
-                  <Archive className="h-4 w-4" /> Arsipkan Lowongan
+                <button
+                  type="button"
+                  onClick={() => ubahStatus(detail.rawStatus === "expired" ? "aktif" : "expired")}
+                  className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[14px] font-medium text-[#666666] hover:bg-[#EEF3FE]"
+                >
+                  <Archive className="h-4 w-4" />{" "}
+                  {detail.rawStatus === "expired" ? "Aktifkan Lowongan" : "Arsipkan Lowongan"}
                 </button>
                <Link
   href={`/lowongan/${id}/edit`}
@@ -475,11 +543,19 @@ export default function DetailLowonganPage() {
                   </span>
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <button className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#E8E9ED] text-[13px] font-medium text-[#181B21] hover:bg-[#EEF3FE]">
+                  <Link
+                    href={`/lowongan/${id}/edit`}
+                    className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#E8E9ED] text-[13px] font-medium text-[#181B21] hover:bg-[#EEF3FE]"
+                  >
                     <Pencil className="h-4 w-4" /> Edit
-                  </button>
-                  <button className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#E8E9ED] text-[13px] font-medium text-[#666666] hover:bg-[#EEF3FE]">
-                    <Archive className="h-4 w-4" /> Arsipkan Lowongan
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => ubahStatus(detail.rawStatus === "expired" ? "aktif" : "expired")}
+                    className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#E8E9ED] text-[13px] font-medium text-[#666666] hover:bg-[#EEF3FE]"
+                  >
+                    <Archive className="h-4 w-4" />{" "}
+                    {detail.rawStatus === "expired" ? "Aktifkan" : "Arsipkan"}
                   </button>
                 </div>
               </Card>

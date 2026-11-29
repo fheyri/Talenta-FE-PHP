@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
+import { apiRequest, type BackendUserRecord } from "@/lib/backend";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -375,7 +376,57 @@ function Pill({ aktif, teks }: { aktif: boolean; teks: string }) {
 
 export default function DetailAlumniPage() {
   const params = useParams<{ id: string }>();
-  const d = ambilDetailAlumni(params.id);
+  const [detail, setDetail] = useState<DetailAlumni>(() => ambilDetailAlumni(params.id));
+
+  useEffect(() => {
+    apiRequest<{ data: BackendUserRecord }>(`/admin/users/${params.id}`)
+      .then((res) => {
+        const u = res.data;
+        if (!u) return;
+        const a = u.alumni_profile || {};
+        const sk = String(a.status_karier || "lainnya");
+        const statusLabel: StatusKarier =
+          sk === "bekerja"
+            ? "Bekerja"
+            : sk === "pendidikan"
+              ? "Kuliah"
+              : sk === "wirausaha"
+                ? "Wirausaha"
+                : "Lainnya";
+        const histories = Array.isArray(a.career_histories)
+          ? a.career_histories.map((c) => ({
+              id: Number(c.id),
+              posisi: c.posisi || "-",
+              perusahaan: c.perusahaan || "-",
+              periode: c.is_current
+                ? `${c.tahun_mulai || "-"} - Sekarang`
+                : `${c.tahun_mulai || "-"} - ${c.tahun_selesai || "-"}`,
+              bidang: c.bidang || "-",
+              lokasi: c.lokasi || "-",
+              aktif: Boolean(c.is_current),
+            }))
+          : [];
+
+        setDetail({
+          nama: u.name || "Alumni",
+          email: u.email || "-",
+          telepon: a.no_hp || u.phone || "-",
+          sekolah: a.sekolah || "SMK Negeri 1 Cibinong",
+          angkatan: a.angkatan ? String(a.angkatan) : "-",
+          jurusan: a.jurusan || "-",
+          bio: a.bio || "Belum ada bio profil.",
+          statusKarier: statusLabel,
+          akunAktif: Boolean(u.is_active),
+          profilLengkap: Boolean(u.is_profile_complete),
+          akunDibuat: u.created_at || "-",
+          terakhirDiperbarui: u.created_at || "-",
+          riwayat: histories,
+        });
+      })
+      .catch(() => {});
+  }, [params.id]);
+
+  const d = detail;
 
   return (
     <AdminShell>
