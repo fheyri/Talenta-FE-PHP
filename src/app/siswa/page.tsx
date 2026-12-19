@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,7 +26,11 @@ import {
   ImageIcon,
   ArrowLeft,
   ArrowRight,
+  Receipt,
+  FileText,
 } from "lucide-react";
+import { BulkImportModal } from "@/components/bulk-import-modal";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { LucideIcon } from "lucide-react";
 
 /*
@@ -51,6 +55,7 @@ const mainMenu: MenuItem[] = [
   { label: "Lowongan", href: "/lowongan", icon: Briefcase, badge: "99+" },
   { label: "Perusahaan", href: "/perusahaan", icon: Building2 },
   { label: "Tes Psikotes", href: "/psikotes", icon: Brain },
+  { label: "Transaksi Top Up", href: "/transaksi", icon: Receipt },
   { label: "Siswa", href: "/siswa", icon: Users },
   { label: "Alumni", href: "/alumni", icon: GraduationCap },
   { label: "Monitoring Karier", href: "/monitoring", icon: BarChart3 },
@@ -189,6 +194,8 @@ function Topbar() {
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
       </motion.button>
+
+      <ThemeToggle />
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />
@@ -371,26 +378,32 @@ function buatDaftarHalaman(sekarang: number, total: number): (number | "...")[] 
 export default function SiswaPage() {
   const [halaman, setHalaman] = useState(1);
   const [rows, setRows] = useState<Siswa[]>(semuaSiswa);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const loadSiswa = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ data: BackendUserRecord[] }>("/admin/users?role=siswa");
+      if (!Array.isArray(res.data)) return;
+      setRows(
+        res.data.map((u) => ({
+          id: Number(u.id),
+          nama: u.name || "Siswa",
+          email: u.email || "-",
+          nis: u.siswa_profile?.nis || "-",
+          kelas: u.siswa_profile?.kelas || "-",
+          jurusan: u.siswa_profile?.jurusan || "-",
+          akunAktif: Boolean(u.is_active),
+          profilLengkap: Boolean(u.is_profile_complete),
+        }))
+      );
+    } catch {
+      // Abaikan jika offline
+    }
+  }, []);
 
   useEffect(() => {
-    apiRequest<{ data: BackendUserRecord[] }>("/admin/users?role=siswa")
-      .then((res) => {
-        if (!Array.isArray(res.data)) return;
-        setRows(
-          res.data.map((u) => ({
-            id: Number(u.id),
-            nama: u.name || "Siswa",
-            email: u.email || "-",
-            nis: u.siswa_profile?.nis || "-",
-            kelas: u.siswa_profile?.kelas || "-",
-            jurusan: u.siswa_profile?.jurusan || "-",
-            akunAktif: Boolean(u.is_active),
-            profilLengkap: Boolean(u.is_profile_complete),
-          }))
-        );
-      })
-      .catch(() => {});
-  }, []);
+    loadSiswa();
+  }, [loadSiswa]);
 
   const liveStats = [
     { ...stats[0], value: String(rows.length) },
@@ -407,11 +420,21 @@ export default function SiswaPage() {
     <AdminShell>
       <motion.div variants={wadah} initial="tersembunyi" animate="tampil">
         {/* Judul */}
-        <motion.div variants={naik}>
-          <h1 className="text-[34px] font-bold text-[#181B21]">Manajemen Siswa</h1>
-          <p className="mt-2 text-[15px] text-[#666666]">
-            Kelola data siswa yang terdaftar sebagai pengguna di TALENTA.
-          </p>
+        <motion.div variants={naik} className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-[34px] font-bold text-[#181B21]">Manajemen Siswa</h1>
+            <p className="mt-2 text-[15px] text-[#666666]">
+              Kelola data siswa yang terdaftar sebagai pengguna di TALENTA.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="flex h-[52px] items-center gap-2.5 rounded-lg bg-[#2E62EA] px-6 text-[15px] font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#4276E8] hover:shadow-md active:scale-[0.98]"
+          >
+            <FileText className="h-5 w-5" strokeWidth={2} />
+            Generate Word / Excel
+          </button>
         </motion.div>
 
         {/* 4 kartu */}
@@ -571,6 +594,13 @@ export default function SiswaPage() {
         </div>
         </motion.section>
       </motion.div>
+
+      <BulkImportModal
+        open={importOpen}
+        mode="student"
+        onClose={() => setImportOpen(false)}
+        onSuccess={loadSiswa}
+      />
     </AdminShell>
   );
 }

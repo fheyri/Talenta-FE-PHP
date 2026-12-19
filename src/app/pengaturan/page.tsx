@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { getApiBaseUrl } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -32,8 +33,10 @@ import {
   AlertCircle,
   Loader2,
   X,
+  Receipt,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 /*
   COLOR PALETTE (sama dengan halaman lain)
@@ -49,7 +52,6 @@ import type { LucideIcon } from "lucide-react";
 
 /* ============================ KONSTANTA & TIPE ============================ */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 const MOCK_TOKEN = "talenta_bkk_token_mock_auth_2026";
 const STORAGE_TOKEN_KEY = "talenta_bkk_token";
 const STORAGE_USER_KEY = "talenta_bkk_user";
@@ -114,6 +116,7 @@ const mainMenu: { label: string; href: string; icon: LucideIcon; badge?: string 
   { label: "Lowongan", href: "/lowongan", icon: Briefcase, badge: "99+" },
   { label: "Perusahaan", href: "/perusahaan", icon: Building2 },
   { label: "Tes Psikotes", href: "/psikotes", icon: Brain },
+  { label: "Transaksi Top Up", href: "/transaksi", icon: Receipt },
   { label: "Siswa", href: "/siswa", icon: Users },
   { label: "Alumni", href: "/alumni", icon: GraduationCap },
   { label: "Monitoring Karier", href: "/monitoring", icon: BarChart3 },
@@ -447,6 +450,8 @@ function Topbar({
         )}
       </div>
 
+      <ThemeToggle />
+
       <div className="flex h-[52px] min-w-[230px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5 shrink-0" strokeWidth={1.75} />
         <span className="whitespace-nowrap">{tanggal}</span>
@@ -733,7 +738,7 @@ export default function PengaturanPage() {
       } catch {}
 
       try {
-        const res = await fetch(`${API_URL}/settings`, {
+        const res = await fetch(`${getApiBaseUrl()}/settings`, {
           headers: { Accept: "application/json" },
         });
         if (!res.ok) {
@@ -778,7 +783,7 @@ export default function PengaturanPage() {
       } catch (err) {
         if (!cancelled && isNetworkFailure(err)) {
           setBackendBanner({
-            title: `Mode offline: belum terhubung ke server backend (${API_URL}).`,
+            title: `Mode offline: belum terhubung ke server backend (${getApiBaseUrl()}).`,
             detail:
               "Perubahan profil, informasi sekolah, dan notifikasi tetap tersimpan sementara di browser. Nyalakan MySQL XAMPP dan jalankan 'php artisan serve --host=0.0.0.0 --port=8000' di folder talenta-api untuk menyimpan ke database.",
           });
@@ -787,7 +792,7 @@ export default function PengaturanPage() {
 
       if (activeToken && activeToken !== MOCK_TOKEN) {
         try {
-          const meRes = await fetch(`${API_URL}/me`, {
+          const meRes = await fetch(`${getApiBaseUrl()}/me`, {
             headers: {
               Accept: "application/json",
               Authorization: `Bearer ${activeToken}`,
@@ -895,7 +900,7 @@ export default function PengaturanPage() {
         body.append("avatar", avatarFile);
       }
 
-      const res = await fetch(`${API_URL}/me`, {
+      const res = await fetch(`${getApiBaseUrl()}/me`, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -988,7 +993,7 @@ export default function PengaturanPage() {
 
     setSavingSection("password");
     try {
-      const res = await fetch(`${API_URL}/auth/password`, {
+      const res = await fetch(`${getApiBaseUrl()}/auth/password`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -1031,7 +1036,7 @@ export default function PengaturanPage() {
       if (isNetworkFailure(error)) {
         setSectionError(
           "password",
-          `Tidak dapat terhubung ke server backend (${API_URL}).`,
+          `Tidak dapat terhubung ke server backend (${getApiBaseUrl()}).`,
           "Penyebab: Server Laravel belum menyala atau port 8000 tertutup. Pastikan MySQL di XAMPP aktif, lalu jalankan 'php artisan serve --host=0.0.0.0 --port=8000' di folder talenta-api."
         );
       } else {
@@ -1069,7 +1074,7 @@ export default function PengaturanPage() {
     };
 
     try {
-      const res = await fetch(`${API_URL}/settings`, {
+      const res = await fetch(`${getApiBaseUrl()}/settings`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -1112,7 +1117,7 @@ export default function PengaturanPage() {
     setSavingSection("notif");
 
     try {
-      const res = await fetch(`${API_URL}/settings`, {
+      const res = await fetch(`${getApiBaseUrl()}/settings`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -1151,7 +1156,7 @@ export default function PengaturanPage() {
     setLoggingOut(true);
     try {
       if (token && token !== MOCK_TOKEN) {
-        await fetch(`${API_URL}/auth/logout`, {
+        await fetch(`${getApiBaseUrl()}/auth/logout`, {
           method: "POST",
           headers: {
             Accept: "application/json",

@@ -1,6 +1,29 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
+/**
+ * Mengembalikan base URL API backend secara dinamis di browser agar akses dari
+ * perangkat lain pada jaringan LAN yang sama (mis. http://192.168.1.28:3000)
+ * otomatis menghubungi backend di host tersebut port 8000.
+ */
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL || "";
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host) {
+      if (
+        !configured ||
+        configured.includes("localhost") ||
+        configured.includes("127.0.0.1") ||
+        /^https?:\/\/(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(configured)
+      ) {
+        return `http://${host}:8000/api/v1`;
+      }
+    }
+  }
+  return configured || "http://localhost:8000/api/v1";
+}
+
 export function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -146,7 +169,7 @@ export async function apiRequest<T = unknown>(
     isFormData ? {} : { "Content-Type": "application/json" }
   );
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     headers: {
       ...headers,

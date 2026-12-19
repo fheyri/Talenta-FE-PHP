@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, MotionConfig, type Variants } from "framer-motion";
-import { apiRequest, type BackendCompanyRecord } from "@/lib/backend";
+import { apiRequest, getApiBaseUrl, type BackendCompanyRecord } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -26,7 +26,11 @@ import {
   MoreVertical,
   ArrowLeft,
   ArrowRight,
+  Receipt,
+  FileText,
 } from "lucide-react";
+import { BulkImportModal } from "@/components/bulk-import-modal";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { LucideIcon } from "lucide-react";
 
 /*
@@ -51,6 +55,7 @@ const mainMenu: MenuItem[] = [
   { label: "Lowongan", href: "/lowongan", icon: Briefcase, badge: "99+" },
   { label: "Perusahaan", href: "/perusahaan", icon: Building2 },
   { label: "Tes Psikotes", href: "/psikotes", icon: Brain },
+  { label: "Transaksi Top Up", href: "/transaksi", icon: Receipt },
   { label: "Siswa", href: "/siswa", icon: Users },
   { label: "Alumni", href: "/alumni", icon: GraduationCap },
   { label: "Monitoring Karier", href: "/monitoring", icon: BarChart3 },
@@ -189,6 +194,8 @@ function Topbar() {
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
       </motion.button>
+
+      <ThemeToggle />
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />
@@ -458,33 +465,38 @@ export default function PerusahaanPage() {
   const [data, setData] = useState<Perusahaan[]>([]);
   const [loading, setLoading] = useState(true);
   const [halaman, setHalaman] = useState(1);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const loadCompanies = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ data: BackendCompanyRecord[] }>("/companies");
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        const mapped: Perusahaan[] = res.data.map((c) => ({
+          id: c.id,
+          nama: c.nama || c.name || "Perusahaan Mitra",
+          kode: `0123-2026-${String(c.id).padStart(3, "0")}`,
+          terverifikasi: true,
+          bidang: c.industri || c.industry || "Teknologi Informasi",
+          lokasi: c.lokasi || c.location || "Jakarta",
+          jumlahLowongan: c.open_jobs_count || c.jumlah_lowongan || 0,
+          aktif: true,
+          lowonganAktif: c.open_jobs_count || c.jumlah_lowongan || 0,
+        }));
+        setData(mapped);
+      } else {
+        setData(semuaPerusahaan);
+      }
+    } catch (err) {
+      console.error("Gagal load perusahaan:", err);
+      setData(semuaPerusahaan);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    apiRequest<{ data: BackendCompanyRecord[] }>("/companies")
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          const mapped: Perusahaan[] = res.data.map((c) => ({
-            id: c.id,
-            nama: c.nama || c.name || "Perusahaan Mitra",
-            kode: `0123-2026-${String(c.id).padStart(3, "0")}`,
-            terverifikasi: true,
-            bidang: c.industri || c.industry || "Teknologi Informasi",
-            lokasi: c.lokasi || c.location || "Jakarta",
-            jumlahLowongan: c.open_jobs_count || c.jumlah_lowongan || 0,
-            aktif: true,
-            lowonganAktif: c.open_jobs_count || c.jumlah_lowongan || 0,
-          }));
-          setData(mapped);
-        } else {
-          setData(semuaPerusahaan);
-        }
-      })
-      .catch((err) => {
-        console.error("Gagal load perusahaan:", err);
-        setData(semuaPerusahaan);
-      })
-      .finally(() => setLoading(false));
-  }, []);
+    loadCompanies();
+  }, [loadCompanies]);
 
   const totalHalaman = Math.max(1, Math.ceil(data.length / PER_HALAMAN));
   const awal = (halaman - 1) * PER_HALAMAN;
@@ -493,7 +505,7 @@ export default function PerusahaanPage() {
   const hapus = async (id: number, nama: string) => {
     if (window.confirm(`Hapus ${nama}?`)) {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+        const apiUrl = getApiBaseUrl();
         await fetch(`${apiUrl}/companies/${id}`, { method: "DELETE" });
       } catch (e) {
         console.error("Gagal hapus dari API:", e);
@@ -516,7 +528,15 @@ export default function PerusahaanPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="flex h-[54px] items-center gap-2.5 rounded-lg border border-[#2E62EA]/35 bg-[#EEF3FE] px-5 text-[15px] font-semibold text-[#2E62EA] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#DCE6FD] active:scale-[0.98]"
+            >
+              <FileText className="h-5 w-5" strokeWidth={2} />
+              Generate Word / Excel
+            </button>
             <Link
               href="/perusahaan/tambah"
               className="flex h-[54px] items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[15px] font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#4276E8] hover:shadow-md active:scale-[0.98]"
@@ -701,6 +721,13 @@ export default function PerusahaanPage() {
           </div>
         </motion.section>
       </motion.div>
+
+      <BulkImportModal
+        open={importOpen}
+        mode="company"
+        onClose={() => setImportOpen(false)}
+        onSuccess={loadCompanies}
+      />
     </AdminShell>
   );
 }

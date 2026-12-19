@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { getApiBaseUrl } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -27,7 +28,9 @@ import {
   X,
   FileText,
   Image as ImageIcon,
+  Receipt,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { LucideIcon } from "lucide-react";
 
 /*
@@ -49,6 +52,7 @@ const mainMenu: { label: string; href: string; icon: LucideIcon; badge?: string 
   { label: "Lowongan", href: "/lowongan", icon: Briefcase, badge: "99+" },
   { label: "Perusahaan", href: "/perusahaan", icon: Building2 },
   { label: "Tes Psikotes", href: "/psikotes", icon: Brain },
+  { label: "Transaksi Top Up", href: "/transaksi", icon: Receipt },
   { label: "Siswa", href: "/siswa", icon: Users },
   { label: "Alumni", href: "/alumni", icon: GraduationCap },
   { label: "Monitoring Karier", href: "/monitoring", icon: BarChart3 },
@@ -62,9 +66,15 @@ const systemMenu: { label: string; href: string; icon: LucideIcon }[] = [
 
 const kategoriList = [
   "Teknologi Informasi & Software",
+  "Frontend Developer",
+  "Backend Developer",
+  "UI/UX Designer",
   "Desain & Kreatif",
+  "Desain Grafis",
+  "IT Support & Jaringan",
   "Marketing & Media Sosial",
   "Administrasi & Perkantoran",
+  "Akuntansi & Keuangan",
   "Manufaktur & Teknik",
   "Perhotelan & Pariwisata",
 ];
@@ -195,6 +205,8 @@ function Topbar() {
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
       </button>
 
+      <ThemeToggle />
+
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />
         <span>{tanggal}</span>
@@ -294,6 +306,9 @@ export default function TambahLowonganPage() {
     pesanNotifikasi: "",
   });
 
+  const [kategoriOptions, setKategoriOptions] = useState<string[]>(kategoriList);
+  const [showAddBidang, setShowAddBidang] = useState(false);
+  const [bidangBaru, setBidangBaru] = useState("");
   const [skills, setSkills] = useState<string[]>([]);
   const [skillBaru, setSkillBaru] = useState("");
   const [poster, setPoster] = useState<File | null>(null);
@@ -301,6 +316,43 @@ export default function TambahLowonganPage() {
   const [formError, setFormError] = useState("");
   const [formErrorDetail, setFormErrorDetail] = useState("");
   const [menyimpan, setMenyimpan] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${getApiBaseUrl()}/jobs/categories`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json || !Array.isArray(json.data)) return;
+        const remote = json.data
+          .map((item: unknown) => String(item ?? "").trim())
+          .filter((item: string) => item.length > 0);
+        if (remote.length === 0) return;
+        setKategoriOptions((prev) => {
+          const merged = [...prev];
+          for (const item of remote) {
+            if (!merged.some((x) => x.toLowerCase() === item.toLowerCase())) {
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function tambahBidang() {
+    const val = bidangBaru.trim();
+    if (!val) return;
+    setKategoriOptions((prev) =>
+      prev.some((x) => x.toLowerCase() === val.toLowerCase()) ? prev : [...prev, val]
+    );
+    setForm((f) => ({ ...f, kategori: val }));
+    setBidangBaru("");
+    setShowAddBidang(false);
+  }
 
   const set =
     (key: keyof typeof form) =>
@@ -336,17 +388,31 @@ export default function TambahLowonganPage() {
   async function simpan(status: "draft" | "aktif") {
     if (status === "aktif") {
       const kosong = [
-        !form.posisi && "Posisi",
-        !form.perusahaan && "Perusahaan",
-        !form.deadline && "Deadline",
-        !form.pesanNotifikasi && "Teks Pesan Notifikasi Push",
+        !form.posisi.trim() && "Posisi",
+        !form.perusahaan.trim() && "Perusahaan",
+        !form.kategori.trim() && "Kategori / Bidang",
+        !form.jenis.trim() && "Jenis Pekerjaan",
+        !form.lokasi.trim() && "Lokasi Penempatan",
+        !form.kuota.trim() && "Kuota Siswa",
+        !form.uangSaku.trim() && "Uang Saku / Gaji",
+        !form.deskripsi.trim() && "Deskripsi Pekerjaan",
+        !form.tanggungJawab.trim() && "Tanggung Jawab",
+        !form.persyaratan.trim() && "Persyaratan",
+        skills.length === 0 && "Skill / Keahlian",
+        !form.deadline.trim() && "Deadline",
+        !form.link.trim() && "Link Pendaftaran",
+        !form.namaHr.trim() && "Nama HR / Kontak",
+        !form.telpHr.trim() && "No. Telepon HR",
+        !form.pesanNotifikasi.trim() && "Teks Pesan Notifikasi Push",
       ].filter(Boolean);
       if (kosong.length) {
-        setFormError(`Lengkapi dulu: ${kosong.join(", ")}.`);
+        setFormError(`Data berikut wajib diisi: ${kosong.join(", ")}.`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-    } else if (!form.posisi) {
+    } else if (!form.posisi.trim()) {
       setFormError("Isi minimal nama posisi untuk menyimpan draft.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
@@ -354,7 +420,7 @@ export default function TambahLowonganPage() {
     setFormErrorDetail("");
     setMenyimpan(true);
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+    const apiUrl = getApiBaseUrl();
 
     try {
       const formData = new FormData();
@@ -466,13 +532,48 @@ export default function TambahLowonganPage() {
                 <Field label="Perusahaan">
                   <input className={inputClass} placeholder="PT Teknologi Nusantara" value={form.perusahaan} onChange={set("perusahaan")} />
                 </Field>
-                <Field label="Kategori">
-                  <select className={inputClass} value={form.kategori} onChange={set("kategori")}>
-                    <option value="">Pilih kategori</option>
-                    {kategoriList.map((k) => (
-                      <option key={k} value={k}>{k}</option>
-                    ))}
-                  </select>
+                <Field label="Kategori / Bidang">
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <select className={inputClass} value={form.kategori} onChange={set("kategori")}>
+                        <option value="">Pilih bidang / kategori</option>
+                        {kategoriOptions.map((k) => (
+                          <option key={k} value={k}>{k}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddBidang((v) => !v)}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#2E62EA] px-3 py-2 text-[13px] font-semibold text-[#2E62EA] hover:bg-[#EEF3FE] transition-colors"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Add Bidang
+                      </button>
+                    </div>
+                    {showAddBidang && (
+                      <div className="flex gap-2">
+                        <input
+                          className={inputClass}
+                          placeholder="Ketik nama bidang baru (mis. Data Analyst)"
+                          value={bidangBaru}
+                          onChange={(e) => setBidangBaru(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              tambahBidang();
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={tambahBidang}
+                          className="shrink-0 rounded-lg bg-[#2E62EA] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#2451C7] transition-colors"
+                        >
+                          Simpan
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </Field>
                 <Field label="Jenis Pekerjaan">
                   <select className={inputClass} value={form.jenis} onChange={set("jenis")}>

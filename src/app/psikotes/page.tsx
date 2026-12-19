@@ -36,7 +36,10 @@ import {
   Smartphone,
   Eye,
   Pencil,
+  Receipt,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useCurrentAdminUser } from "@/lib/auth-user";
 import type { LucideIcon } from "lucide-react";
 
 /*
@@ -133,13 +136,12 @@ function useCountUp(target: number, durasi = 800, mulaiSetelah = 0) {
 /* ============================ DATA DUMMY ============================ */
 // Nanti ganti dengan data dari API backend.
 
-const user = { nama: "Fachry Ahmad", inisial: "FA", role: "Super Admin" };
-
 const mainMenu: { label: string; href: string; icon: LucideIcon; badge?: string }[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { label: "Lowongan", href: "/lowongan", icon: Briefcase, badge: "99+" },
   { label: "Perusahaan", href: "/perusahaan", icon: Building2 },
   { label: "Psikotes", href: "/psikotes", icon: Brain },
+  { label: "Transaksi Top Up", href: "/transaksi", icon: Receipt },
   { label: "Siswa", href: "/siswa", icon: Users },
   { label: "Alumni", href: "/alumni", icon: GraduationCap },
   { label: "Monitoring Karier", href: "/monitoring", icon: BarChart3 },
@@ -313,6 +315,7 @@ function NavItem({
 }
 
 function Sidebar() {
+  const user = useCurrentAdminUser();
   return (
     <aside className="flex h-screen w-[260px] shrink-0 flex-col border-r border-[#E8E9ED] bg-white">
       <div className="flex h-[81px] items-center gap-3 px-7">
@@ -374,6 +377,7 @@ function Topbar() {
     setTanggal(t.replace(/^(\S+)/, "$1,"));
   }, []);
 
+  const user = useCurrentAdminUser();
   return (
     <header className="flex h-[81px] shrink-0 items-center gap-5 bg-[#F6F7F8] px-8">
       <div className="relative max-w-[590px] flex-1">
@@ -400,6 +404,8 @@ function Topbar() {
         <Bell className="h-6 w-6" strokeWidth={1.75} />
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
       </button>
+
+      <ThemeToggle />
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />

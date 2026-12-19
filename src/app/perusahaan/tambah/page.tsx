@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { motion, MotionConfig, type Variants } from "framer-motion";
+import { getApiBaseUrl } from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -24,7 +25,9 @@ import {
   ArrowLeft,
   Info,
   ChevronDown,
+  Receipt,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { LucideIcon } from "lucide-react";
 
 /*
@@ -49,6 +52,7 @@ const mainMenu: MenuItem[] = [
   { label: "Lowongan", href: "/lowongan", icon: Briefcase, badge: "99+" },
   { label: "Perusahaan", href: "/perusahaan", icon: Building2 },
   { label: "Tes Psikotes", href: "/psikotes", icon: Brain },
+  { label: "Transaksi Top Up", href: "/transaksi", icon: Receipt },
   { label: "Siswa", href: "/siswa", icon: Users },
   { label: "Alumni", href: "/alumni", icon: GraduationCap },
   { label: "Monitoring Karier", href: "/monitoring", icon: BarChart3 },
@@ -187,6 +191,8 @@ function Topbar() {
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
       </motion.button>
+
+      <ThemeToggle />
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />
@@ -518,7 +524,7 @@ export default function TambahPerusahaanPage() {
     setSubmitError("");
     setSubmitErrorDetail("");
     setMenyimpan(true);
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+    const apiUrl = getApiBaseUrl();
     try {
       const res = await fetch(`${apiUrl}/companies`, {
         method: "POST",

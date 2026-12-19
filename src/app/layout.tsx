@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { SplashScreen } from "@/components/splash-screen";
+import { AdminUserSync } from "@/components/admin-user-sync";
 import "./globals.css";
 
 const inter = Inter({
@@ -22,9 +23,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${inter.variable} h-full antialiased font-sans`}>
+    <html lang="id" className={`${inter.variable} h-full antialiased font-sans`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col font-sans selection:bg-[#0F62FE] selection:text-white antialiased">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('talenta_web_dark_mode')==='1'){document.documentElement.classList.add('dark')}}catch(e){}`,
+          }}
+        />
         <SplashScreen />
+        <AdminUserSync />
         {children}
       </body>
     </html>
