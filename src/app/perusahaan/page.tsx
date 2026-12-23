@@ -5,7 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, MotionConfig, type Variants } from "framer-motion";
-import { apiRequest, getApiBaseUrl, type BackendCompanyRecord } from "@/lib/backend";
+import {
+  apiRequest,
+  downloadCompanyDocument,
+  fetchCompanyDocumentMap,
+  getApiBaseUrl,
+  openCompanyDocument,
+  type BackendCompanyDocument,
+  type BackendCompanyRecord,
+} from "@/lib/backend";
 import {
   LayoutGrid,
   Briefcase,
@@ -20,7 +28,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   CheckCircle2,
   MoreVertical,
@@ -28,6 +35,9 @@ import {
   ArrowRight,
   Receipt,
   FileText,
+  Eye,
+  Download,
+  Loader2,
 } from "lucide-react";
 import { BulkImportModal } from "@/components/bulk-import-modal";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -174,26 +184,6 @@ function Topbar() {
         <Plus className="h-5 w-5" strokeWidth={2.25} />
         Tambah Lowongan
       </Link>
-
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
 
       <ThemeToggle />
 
@@ -467,6 +457,11 @@ export default function PerusahaanPage() {
   const [halaman, setHalaman] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
 
+  // Dokumen kerja sama per perusahaan: { [idPerusahaan]: info }. Hanya admin yang bisa memuatnya.
+  const [dokumen, setDokumen] = useState<Record<number, BackendCompanyDocument>>({});
+  const [dokumenError, setDokumenError] = useState("");
+  const [dokumenSibuk, setDokumenSibuk] = useState<number | null>(null);
+
   const loadCompanies = useCallback(async () => {
     try {
       const res = await apiRequest<{ data: BackendCompanyRecord[] }>("/companies");
@@ -498,6 +493,38 @@ export default function PerusahaanPage() {
     loadCompanies();
   }, [loadCompanies]);
 
+  useEffect(() => {
+    fetchCompanyDocumentMap()
+      .then(setDokumen)
+      .catch(() => setDokumen({})); // jika backend belum punya endpoint dokumen, kolom tampil "Belum ada"
+  }, []);
+
+  const lihatDokumen = async (id: number) => {
+    setDokumenError("");
+    const tab = window.open("", "_blank"); // dibuka dulu agar tidak diblokir popup blocker
+    setDokumenSibuk(id);
+    try {
+      await openCompanyDocument(id, dokumen[id], tab);
+    } catch (err) {
+      tab?.close();
+      setDokumenError(err instanceof Error ? err.message : "Gagal membuka dokumen.");
+    } finally {
+      setDokumenSibuk(null);
+    }
+  };
+
+  const unduhDokumen = async (id: number) => {
+    setDokumenError("");
+    setDokumenSibuk(id);
+    try {
+      await downloadCompanyDocument(id, dokumen[id]);
+    } catch (err) {
+      setDokumenError(err instanceof Error ? err.message : "Gagal mengunduh dokumen.");
+    } finally {
+      setDokumenSibuk(null);
+    }
+  };
+
   const totalHalaman = Math.max(1, Math.ceil(data.length / PER_HALAMAN));
   const awal = (halaman - 1) * PER_HALAMAN;
   const tampil = data.slice(awal, awal + PER_HALAMAN);
@@ -520,30 +547,33 @@ export default function PerusahaanPage() {
     <AdminShell>
       <motion.div variants={wadah} initial="tersembunyi" animate="tampil">
         {/* Judul */}
-        <motion.div variants={naik} className="flex items-start justify-between gap-6">
-          <div>
+        <motion.div variants={naik} className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
+          <div className="min-w-0 max-w-[620px]">
             <h1 className="text-[34px] font-bold text-[#181B21]">Perusahaan</h1>
-            <p className="mt-2 text-[15px] text-[#666666]">
+            <p className="mt-2 text-[15px] leading-relaxed text-[#666666]">
               Kelola data perusahaan yang menjadi sumber informasi lowongan di TALENTA.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="flex h-[54px] items-center gap-2.5 rounded-lg border border-[#2E62EA]/35 bg-[#EEF3FE] px-5 text-[15px] font-semibold text-[#2E62EA] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#DCE6FD] active:scale-[0.98]"
-            >
-              <FileText className="h-5 w-5" strokeWidth={2} />
-              Generate Word / Excel
-            </button>
-            <Link
-              href="/perusahaan/tambah"
-              className="flex h-[54px] items-center gap-3 rounded-lg bg-[#2E62EA] px-7 text-[15px] font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#4276E8] hover:shadow-md active:scale-[0.98]"
-            >
-              <Plus className="h-5 w-5" strokeWidth={2.25} />
-              Tambah Perusahaan
-            </Link>
+          {/* Sisi kanan: tombol aksi di atas, filter periode di bawah, keduanya rata kanan */}
+          <div className="ml-auto flex flex-col items-end gap-4">
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="flex h-[52px] items-center gap-2.5 whitespace-nowrap rounded-lg border border-[#2E62EA]/35 bg-[#EEF3FE] px-5 text-[15px] font-semibold text-[#2E62EA] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#DCE6FD] active:scale-[0.98]"
+              >
+                <FileText className="h-5 w-5" strokeWidth={2} />
+                Generate Word / Excel
+              </button>
+              <Link
+                href="/perusahaan/tambah"
+                className="flex h-[52px] items-center gap-3 whitespace-nowrap rounded-lg bg-[#2E62EA] px-7 text-[15px] font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#4276E8] hover:shadow-md active:scale-[0.98]"
+              >
+                <Plus className="h-5 w-5" strokeWidth={2.25} />
+                Tambah Perusahaan
+              </Link>
+            </div>
             <Segmented
               options={["Bulan ini", "Bulan lalu", "Tahun 2026"]}
               value={periode}
@@ -596,13 +626,19 @@ export default function PerusahaanPage() {
           })}
         </div>
 
+        {dokumenError && (
+          <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-[14px] text-red-700">
+            {dokumenError}
+          </div>
+        )}
+
         {/* Tabel */}
         <motion.section
           variants={naik}
           className="mt-9 overflow-hidden rounded-2xl border border-[#E8E9ED] bg-white"
         >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-[15px]">
+            <table className="w-full min-w-[1100px] text-left text-[15px]">
               <thead>
                 <tr className="border-b border-[#E8E9ED] bg-[#EEF3FE]/50 text-[#181B21]">
                   <th className="px-8 py-5 font-bold">Perusahaan</th>
@@ -611,6 +647,7 @@ export default function PerusahaanPage() {
                   <th className="px-4 py-5 text-center font-bold">Jumlah Lowongan</th>
                   <th className="px-4 py-5 text-center font-bold">STATUS</th>
                   <th className="px-4 py-5 text-center font-bold">Lowongan Aktif</th>
+                  <th className="px-4 py-5 text-center font-bold">Dokumen Kerja Sama</th>
                   <th className="px-8 py-5 text-center font-bold">AKSI</th>
                 </tr>
               </thead>
@@ -654,6 +691,37 @@ export default function PerusahaanPage() {
                         {p.lowonganAktif} Aktif
                       </span>
                     </td>
+                    <td className="px-4 py-6 text-center">
+                      {dokumen[p.id] ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => lihatDokumen(p.id)}
+                            disabled={dokumenSibuk === p.id}
+                            title={dokumen[p.id].nama_file || "Dokumen kerja sama"}
+                            className="flex h-9 items-center gap-1.5 rounded-md border border-[#2E62EA]/35 bg-[#EEF3FE] px-3 text-sm font-semibold text-[#2E62EA] transition-colors hover:bg-[#DCE6FD] disabled:opacity-60"
+                          >
+                            {dokumenSibuk === p.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                            Lihat
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => unduhDokumen(p.id)}
+                            disabled={dokumenSibuk === p.id}
+                            aria-label={`Unduh dokumen ${p.nama}`}
+                            className="flex h-9 w-9 items-center justify-center rounded-md border border-[#E8E9ED] text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:opacity-60"
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-sm text-[#9AA0A6]">Belum ada</span>
+                      )}
+                    </td>
                     <td className="px-8 py-6 text-center">
                       <RowMenu id={p.id} onHapus={() => hapus(p.id, p.nama)} />
                     </td>
@@ -662,7 +730,7 @@ export default function PerusahaanPage() {
 
                 {tampil.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-8 py-14 text-center text-[#666666]">
+                    <td colSpan={8} className="px-8 py-14 text-center text-[#666666]">
                       Belum ada data perusahaan. Klik <b>Tambah Perusahaan</b> untuk menambahkan.
                     </td>
                   </tr>

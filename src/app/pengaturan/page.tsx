@@ -19,7 +19,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   CircleUser,
   KeyRound,
@@ -358,17 +357,14 @@ function Topbar({
   avatarUrl,
   searchQuery,
   onSearchChange,
-  activeNotifCount,
 }: {
   userNama: string;
   userRole: string;
   avatarUrl?: string | null;
   searchQuery: string;
   onSearchChange: (val: string) => void;
-  activeNotifCount: number;
 }) {
   const [tanggal, setTanggal] = useState("");
-  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     const t = new Intl.DateTimeFormat("id-ID", {
@@ -410,45 +406,6 @@ function Topbar({
         <Plus className="h-5 w-5" strokeWidth={2.25} />
         Tambah Lowongan
       </Link>
-
-      <div className="relative">
-        <button
-          type="button"
-          aria-label="Notifikasi"
-          onClick={() => setNotifOpen((prev) => !prev)}
-          className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] hover:bg-[#EEF3FE]"
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-          {activeNotifCount > 0 && (
-            <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-          )}
-        </button>
-
-        {notifOpen && (
-          <div className="absolute right-0 top-[60px] z-30 w-72 rounded-xl border border-[#E8E9ED] bg-white p-4 shadow-lg">
-            <div className="flex items-center justify-between">
-              <p className="text-[14px] font-bold text-[#181B21]">Status Notifikasi</p>
-              <button
-                type="button"
-                onClick={() => setNotifOpen(false)}
-                className="text-xs text-[#666666] hover:text-[#181B21]"
-              >
-                Tutup
-              </button>
-            </div>
-            <p className="mt-1.5 text-[13px] text-[#666666]">
-              {activeNotifCount} dari {notifList.length} kategori notifikasi sedang aktif.
-            </p>
-            <Link
-              href="/lowongan"
-              onClick={() => setNotifOpen(false)}
-              className="mt-3 block rounded-lg bg-[#EEF3FE] px-3 py-2 text-center text-[13px] font-semibold text-[#2E62EA] hover:bg-[#DCE6FD]"
-            >
-              Lihat Daftar Lowongan
-            </Link>
-          </div>
-        )}
-      </div>
 
       <ThemeToggle />
 
@@ -1188,7 +1145,6 @@ export default function PengaturanPage() {
     : notifList;
   const matchNotif = filteredNotifs.length > 0;
   const noResults = !matchProfil && !matchPassword && !matchSekolah && !matchNotif;
-  const activeNotifCount = Object.values(notif).filter(Boolean).length;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F6F7F8] font-sans text-[#181B21]">
@@ -1207,7 +1163,6 @@ export default function PengaturanPage() {
           avatarUrl={avatarPreview}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          activeNotifCount={activeNotifCount}
         />
 
         <main className="flex-1 overflow-y-auto px-10 py-8">

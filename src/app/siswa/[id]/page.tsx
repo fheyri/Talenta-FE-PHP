@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
 import { apiRequest, type BackendUserRecord } from "@/lib/backend";
+import { kelasSaatIni } from "@/lib/kelas";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -19,7 +20,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   ArrowLeft,
   ImageIcon,
@@ -175,26 +175,6 @@ function Topbar() {
         Tambah Lowongan
       </Link>
 
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
-
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />
         <span>{tanggal}</span>
@@ -288,7 +268,8 @@ function ambilDetailSiswa(id: string): DetailSiswa {
   return {
     nama: "Arvin Hadiyyatullah",
     nis: "00891223",
-    kelas: "XIII SIJA 2",
+    // Contoh: masuk tahun 2025 -> kelas XI pada tahun ajaran 2026/2027
+    kelas: kelasSaatIni("X SIJA 2", 2025),
     email: "arvin@gmail.com",
     whatsapp: "0831728162",
     sekolah: "SMKN 1 Cibinong",
@@ -395,7 +376,9 @@ export default function DetailSiswaPage() {
         setDetail({
           nama: u.name || "Siswa",
           nis: p.nis || "-",
-          kelas: p.kelas || "-",
+          // Kelas dihitung otomatis dari tahun masuk + tahun ajaran berjalan.
+          // Jika backend belum mengirim tahun_masuk, tampil sesuai data tersimpan.
+          kelas: kelasSaatIni(p.kelas, p.tahun_masuk),
           email: u.email || "-",
           whatsapp: p.no_hp || u.phone || "-",
           sekolah: p.sekolah || "SMK Negeri 1 Cibinong",

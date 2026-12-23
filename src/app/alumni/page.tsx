@@ -20,7 +20,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   Store,
   BookOpen,
@@ -173,26 +172,6 @@ function Topbar() {
         <Plus className="h-5 w-5" strokeWidth={2.25} />
         Tambah Lowongan
       </Link>
-
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
 
       <ThemeToggle />
 
@@ -531,54 +510,54 @@ export default function AlumniPage() {
             </table>
           </div>
 
-        {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E9ED] px-8 py-5">
-          <p className="text-[17px] font-bold text-[#181B21]">
-            Menampilkan {rows.length === 0 ? 0 : awal + 1}-{Math.min(awal + PER_HALAMAN, rows.length)} dari{" "}
-            {rows.length} Alumni
-          </p>
+          {/* Pagination */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E9ED] px-8 py-5">
+            <p className="text-[17px] font-bold text-[#181B21]">
+              Menampilkan {rows.length === 0 ? 0 : awal + 1}-{Math.min(awal + PER_HALAMAN, rows.length)} dari{" "}
+              {rows.length} Alumni
+            </p>
 
-          <div className="flex items-center gap-3">
-            <motion.button
-              whileTap={{ scale: 0.94 }}
-              onClick={() => setHalaman((h) => Math.max(1, h - 1))}
-              disabled={halaman === 1}
-              className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ArrowLeft className="h-4 w-4" /> Previous
-            </motion.button>
+            <div className="flex items-center gap-3">
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                onClick={() => setHalaman((h) => Math.max(1, h - 1))}
+                disabled={halaman === 1}
+                className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ArrowLeft className="h-4 w-4" /> Previous
+              </motion.button>
 
-            {buatDaftarHalaman(halaman, totalHalaman).map((h, i) =>
-              h === "..." ? (
-                <span key={`titik-${i}`} className="px-2 text-xl font-bold text-[#181B21]">
-                  •••
-                </span>
-              ) : (
-                <motion.button
-                  key={h}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => setHalaman(h)}
-                  className={`h-11 w-11 rounded-lg border text-[15px] font-medium transition-colors ${
-                    h === halaman
-                      ? "border-[#2E62EA] bg-[#2E62EA] text-white"
-                      : "border-[#E8E9ED] text-[#181B21] hover:bg-[#EEF3FE]"
-                  }`}
-                >
-                  {h}
-                </motion.button>
-              )
-            )}
+              {buatDaftarHalaman(halaman, totalHalaman).map((h, i) =>
+                h === "..." ? (
+                  <span key={`titik-${i}`} className="px-2 text-xl font-bold text-[#181B21]">
+                    •••
+                  </span>
+                ) : (
+                  <motion.button
+                    key={h}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => setHalaman(h)}
+                    className={`h-11 w-11 rounded-lg border text-[15px] font-medium transition-colors ${
+                      h === halaman
+                        ? "border-[#2E62EA] bg-[#2E62EA] text-white"
+                        : "border-[#E8E9ED] text-[#181B21] hover:bg-[#EEF3FE]"
+                    }`}
+                  >
+                    {h}
+                  </motion.button>
+                )
+              )}
 
-            <motion.button
-              whileTap={{ scale: 0.94 }}
-              onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
-              disabled={halaman === totalHalaman}
-              className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Next <ArrowRight className="h-4 w-4" />
-            </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
+                disabled={halaman === totalHalaman}
+                className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Next <ArrowRight className="h-4 w-4" />
+              </motion.button>
+            </div>
           </div>
-        </div>
         </motion.section>
       </motion.div>
     </AdminShell>

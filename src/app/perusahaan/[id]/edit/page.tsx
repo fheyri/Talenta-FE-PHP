@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname, useParams } from "next/navigation";
-import { apiRequest, type BackendCompanyRecord } from "@/lib/backend";
+import {
+  apiRequest,
+  deleteCompanyDocument,
+  uploadCompanyDocument,
+  type BackendCompanyRecord,
+} from "@/lib/backend";
+import { DokumenKerjaSamaField } from "@/components/dokumen-kerja-sama";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -20,7 +26,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   ArrowLeft,
   Info,
@@ -169,26 +174,6 @@ function Topbar() {
         <Plus className="h-5 w-5" strokeWidth={2.25} />
         Tambah Lowongan
       </Link>
-
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />
@@ -511,6 +496,10 @@ export default function EditPerusahaanPage() {
   const [menyimpan, setMenyimpan] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
+  // Dokumen kerja sama: file baru (menggantikan yang lama) dan/atau tandai hapus.
+  const [fileDokumen, setFileDokumen] = useState<File | null>(null);
+  const [hapusDokumen, setHapusDokumen] = useState(false);
+
   useEffect(() => {
     apiRequest<{ data: BackendCompanyRecord }>(`/companies/${id}`)
       .then((res) => {
@@ -550,6 +539,7 @@ export default function EditPerusahaanPage() {
 
     setSubmitError("");
     setMenyimpan(true);
+    let dataTersimpan = false;
     try {
       await apiRequest(`/companies/${id}`, {
         method: "PUT",
@@ -564,9 +554,22 @@ export default function EditPerusahaanPage() {
           pic_telepon: form.picTelepon,
         }),
       });
+      dataTersimpan = true;
+
+      if (fileDokumen) {
+        await uploadCompanyDocument(id, fileDokumen); // otomatis menggantikan dokumen lama
+      } else if (hapusDokumen) {
+        await deleteCompanyDocument(id);
+      }
+
       router.push(`/perusahaan/${id}`);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Gagal memperbarui perusahaan.");
+      const pesan = err instanceof Error ? err.message : "Gagal memperbarui perusahaan.";
+      setSubmitError(
+        dataTersimpan
+          ? `Data perusahaan sudah tersimpan, tetapi dokumen gagal diproses: ${pesan} Klik tombol simpan lagi untuk mencoba ulang.`
+          : pesan
+      );
     } finally {
       setMenyimpan(false);
     }
@@ -594,6 +597,17 @@ export default function EditPerusahaanPage() {
             errors={errors}
             ubah={ubah}
           />
+
+          <motion.div variants={naik} className="mt-6">
+            <DokumenKerjaSamaField
+              companyId={id}
+              file={fileDokumen}
+              onFileChange={setFileDokumen}
+              hapusDokumen={hapusDokumen}
+              onHapusChange={setHapusDokumen}
+              disabled={menyimpan}
+            />
+          </motion.div>
 
           {submitError && (
             <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">

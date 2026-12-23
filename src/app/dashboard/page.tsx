@@ -21,7 +21,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   ArrowUp,
   ArrowRight,
@@ -170,26 +169,6 @@ function Topbar() {
         <Plus className="h-5 w-5" strokeWidth={2.25} />
         Tambah Lowongan
       </Link>
-
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
 
       <ThemeToggle />
 
@@ -508,7 +487,7 @@ function AlumniProgress({ items = alumni }: { items?: typeof alumni }) {
 }
 
 type DashboardJobItem = {
-  id?: number;
+  id?: number | string;
   posisi: string;
   tipe: string;
   perusahaan: string;

@@ -5,7 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { motion, MotionConfig, type Variants } from "framer-motion";
-import { getApiBaseUrl } from "@/lib/backend";
+import { getApiBaseUrl, getAuthHeaders, uploadCompanyDocument } from "@/lib/backend";
+import { DokumenKerjaSamaField } from "@/components/dokumen-kerja-sama";
 import {
   LayoutGrid,
   Briefcase,
@@ -20,7 +21,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   ArrowLeft,
   Info,
@@ -171,26 +171,6 @@ function Topbar() {
         <Plus className="h-5 w-5" strokeWidth={2.25} />
         Tambah Lowongan
       </Link>
-
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
 
       <ThemeToggle />
 
@@ -504,6 +484,12 @@ export default function TambahPerusahaanPage() {
   const [submitError, setSubmitError] = useState("");
   const [submitErrorDetail, setSubmitErrorDetail] = useState("");
 
+  // Dokumen kerja sama (1 file PDF): dipilih di form ini, diunggah setelah perusahaan tersimpan.
+  const [fileDokumen, setFileDokumen] = useState<File | null>(null);
+  // Setelah perusahaan berhasil dibuat, klik berikutnya hanya mengulang unggah dokumen (tidak membuat perusahaan ganda).
+  const [tersimpan, setTersimpan] = useState(false);
+  const [createdId, setCreatedId] = useState<number | string | null>(null);
+
   const ubah = (k: keyof FormData, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
     if (errors[k]) {
@@ -517,49 +503,90 @@ export default function TambahPerusahaanPage() {
 
   const simpan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const hasil = validasi(form);
-    setErrors(hasil);
-    if (Object.keys(hasil).length > 0) return;
+
+    // Perusahaan sudah dibuat tetapi server tidak memberi ID: tidak ada yang bisa diulang.
+    if (tersimpan && createdId === null) {
+      router.push("/perusahaan");
+      return;
+    }
+
+    if (!tersimpan) {
+      const hasil = validasi(form);
+      setErrors(hasil);
+      if (Object.keys(hasil).length > 0) return;
+    }
 
     setSubmitError("");
     setSubmitErrorDetail("");
     setMenyimpan(true);
     const apiUrl = getApiBaseUrl();
+
     try {
-      const res = await fetch(`${apiUrl}/companies`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          nama: form.namaPerusahaan,
-          industri: form.bidang,
-          lokasi: form.kota,
-          website: form.website,
-          alamat: form.alamat,
-          pic_nama: form.picNama,
-          pic_jabatan: form.picJabatan,
-          pic_telepon: form.picTelepon,
-        }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setSubmitError(`Gagal menyimpan perusahaan (HTTP ${res.status}).`);
+      let idPerusahaan = createdId;
+
+      // 1) Buat perusahaan (dilewati jika sudah pernah berhasil dibuat)
+      if (!tersimpan) {
+        const res = await fetch(`${apiUrl}/companies`, {
+          method: "POST",
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            nama: form.namaPerusahaan,
+            industri: form.bidang,
+            lokasi: form.kota,
+            website: form.website,
+            alamat: form.alamat,
+            pic_nama: form.picNama,
+            pic_jabatan: form.picJabatan,
+            pic_telepon: form.picTelepon,
+          }),
+        });
+
+        const respons = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setSubmitError(`Gagal menyimpan perusahaan (HTTP ${res.status}).`);
+          setSubmitErrorDetail(
+            String(
+              respons?.message ||
+                "Periksa kembali isian form serta pastikan MySQL dan server Laravel berjalan."
+            )
+          );
+          return;
+        }
+
+        idPerusahaan = respons?.data?.id ?? respons?.id ?? respons?.company?.id ?? null;
+        setTersimpan(true);
+        setCreatedId(idPerusahaan);
+      }
+
+      // 2) Tanpa dokumen: selesai
+      if (!fileDokumen) {
+        router.push("/perusahaan");
+        return;
+      }
+
+      if (idPerusahaan === null) {
+        setSubmitError("Perusahaan tersimpan, tetapi server tidak mengirim ID perusahaan.");
         setSubmitErrorDetail(
-          String(
-            errData?.message ||
-              "Periksa kembali isian form serta pastikan MySQL dan server Laravel berjalan."
-          )
+          "Dokumen belum bisa diunggah otomatis. Buka perusahaan ini dari daftar, pilih Edit, lalu unggah dokumennya di sana."
         );
         return;
       }
-      router.push("/perusahaan");
+
+      // 3) Unggah dokumen kerja sama
+      try {
+        await uploadCompanyDocument(idPerusahaan, fileDokumen);
+        router.push("/perusahaan");
+      } catch (err) {
+        setSubmitError("Perusahaan berhasil disimpan, tetapi dokumen gagal diunggah.");
+        setSubmitErrorDetail(
+          `${err instanceof Error ? err.message : "Terjadi kesalahan saat mengunggah."} Klik tombol "Ulangi Unggah Dokumen" untuk mencoba lagi, atau lewati dan unggah nanti lewat menu Edit perusahaan.`
+        );
+      }
     } catch (err: unknown) {
       console.error("Gagal simpan perusahaan:", err);
       const msg = err instanceof Error ? err.message : String(err);
       const isNetworkError =
-        (err instanceof TypeError) ||
+        err instanceof TypeError ||
         /failed to fetch|networkerror|err_connection|load failed/i.test(msg);
       if (isNetworkError) {
         setSubmitError(`Tidak dapat terhubung ke server backend (${apiUrl}).`);
@@ -574,6 +601,14 @@ export default function TambahPerusahaanPage() {
       setMenyimpan(false);
     }
   };
+
+  const labelTombol = menyimpan
+    ? "Menyimpan..."
+    : tersimpan && createdId === null
+      ? "Kembali ke Daftar"
+      : tersimpan
+        ? "Ulangi Unggah Dokumen"
+        : "Tambah Perusahaan";
 
   return (
     <AdminShell>
@@ -591,12 +626,23 @@ export default function TambahPerusahaanPage() {
         </motion.div>
 
         <form onSubmit={simpan} noValidate className="mt-7">
-          <FormPerusahaan
-            judul="Tambah Data Perusahaan ( DUDI )"
-            form={form}
-            errors={errors}
-            ubah={ubah}
-          />
+          {/* Setelah perusahaan berhasil dibuat, isian dikunci agar tidak membingungkan saat mengulang unggah dokumen */}
+          <fieldset disabled={tersimpan} className="min-w-0 border-0 p-0">
+            <FormPerusahaan
+              judul="Tambah Data Perusahaan ( DUDI )"
+              form={form}
+              errors={errors}
+              ubah={ubah}
+            />
+          </fieldset>
+
+          <motion.div variants={naik} className="mt-6">
+            <DokumenKerjaSamaField
+              file={fileDokumen}
+              onFileChange={setFileDokumen}
+              disabled={menyimpan}
+            />
+          </motion.div>
 
           {submitError && (
             <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4">
@@ -609,7 +655,15 @@ export default function TambahPerusahaanPage() {
             </div>
           )}
 
-          <motion.div variants={naik} className="mt-8 flex justify-end">
+          <motion.div variants={naik} className="mt-8 flex flex-wrap items-center justify-end gap-4">
+            {tersimpan && createdId !== null && (
+              <Link
+                href="/perusahaan"
+                className="text-[15px] font-medium text-[#2E62EA] hover:underline"
+              >
+                Lewati dan kembali ke daftar
+              </Link>
+            )}
             <motion.button
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.97 }}
@@ -618,7 +672,7 @@ export default function TambahPerusahaanPage() {
               className="flex h-[54px] items-center gap-3 rounded-lg bg-[#2E62EA] px-8 text-[16px] font-semibold text-white transition-colors hover:bg-[#4276E8] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus className="h-5 w-5" strokeWidth={2.25} />
-              {menyimpan ? "Menyimpan..." : "Tambah Perusahaan"}
+              {labelTombol}
             </motion.button>
           </motion.div>
         </form>

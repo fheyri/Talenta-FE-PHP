@@ -171,7 +171,7 @@ function Topbar() {
         Tambah Lowongan
       </Link>
 
-      <motion.button
+      {/* <motion.button
         aria-label="Notifikasi"
         initial="diam"
         whileHover="goyang"
@@ -189,7 +189,7 @@ function Topbar() {
         </motion.span>
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
         <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
+      </motion.button> */}
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
         <Calendar className="h-5 w-5" strokeWidth={1.75} />

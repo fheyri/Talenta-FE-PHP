@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { apiRequest, type BackendUserRecord } from "@/lib/backend";
+import { kelasSaatIni, labelTahunAjaran } from "@/lib/kelas";
 import { motion, MotionConfig, type Variants } from "framer-motion";
 import {
   LayoutGrid,
@@ -20,7 +21,6 @@ import {
   LogOut,
   Search,
   Plus,
-  Bell,
   Calendar,
   CheckCircle2,
   ImageIcon,
@@ -175,26 +175,6 @@ function Topbar() {
         Tambah Lowongan
       </Link>
 
-      <motion.button
-        aria-label="Notifikasi"
-        initial="diam"
-        whileHover="goyang"
-        whileTap={{ scale: 0.95 }}
-        className="relative flex h-[52px] w-[62px] items-center justify-center rounded-lg border border-[#E8E9ED] bg-white text-[#181B21] transition-colors hover:bg-[#EEF3FE]"
-      >
-        <motion.span
-          className="inline-flex origin-top"
-          variants={{
-            diam: { rotate: 0 },
-            goyang: { rotate: [0, -18, 14, -10, 6, 0], transition: { duration: 0.6 } },
-          }}
-        >
-          <Bell className="h-6 w-6" strokeWidth={1.75} />
-        </motion.span>
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 animate-ping rounded-full bg-red-400 opacity-75" />
-        <span className="absolute right-[18px] top-[13px] h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
-      </motion.button>
-
       <ThemeToggle />
 
       <div className="flex h-[52px] min-w-[240px] items-center gap-3 rounded-lg border border-[#E8E9ED] bg-white px-5 text-[15px] text-[#666666]">
@@ -313,12 +293,14 @@ const daftarJurusan = ["SIJA", "RPL", "DKV", "TKJ"];
 const semuaSiswa: Siswa[] = Array.from({ length: 50 }, (_, i) => {
   const nama = contoh[i % contoh.length];
   const jurusan = daftarJurusan[i % daftarJurusan.length];
+  // Contoh tahun masuk: 2024 -> XII, 2025 -> XI, 2026 -> X (untuk tahun ajaran 2026/2027)
+  const tahunMasuk = 2024 + (i % 3);
   return {
     id: i + 1,
     nama,
     email: `${nama.split(" ")[0].toLowerCase()}${i + 1}@gmail.com`,
     nis: String(89992291 + i).padStart(10, "0"),
-    kelas: `XIII ${jurusan} ${(i % 3) + 1}`,
+    kelas: kelasSaatIni(`X ${jurusan} ${(i % 3) + 1}`, tahunMasuk),
     jurusan,
     akunAktif: i % 9 !== 8,
     profilLengkap: i % 7 !== 6,
@@ -390,7 +372,9 @@ export default function SiswaPage() {
           nama: u.name || "Siswa",
           email: u.email || "-",
           nis: u.siswa_profile?.nis || "-",
-          kelas: u.siswa_profile?.kelas || "-",
+          // Kelas dihitung otomatis dari tahun masuk + tahun ajaran berjalan.
+          // Jika backend belum mengirim tahun_masuk, tampil sesuai data tersimpan.
+          kelas: kelasSaatIni(u.siswa_profile?.kelas, u.siswa_profile?.tahun_masuk),
           jurusan: u.siswa_profile?.jurusan || "-",
           akunAktif: Boolean(u.is_active),
           profilLengkap: Boolean(u.is_profile_complete),
@@ -426,6 +410,9 @@ export default function SiswaPage() {
             <p className="mt-2 text-[15px] text-[#666666]">
               Kelola data siswa yang terdaftar sebagai pengguna di TALENTA.
             </p>
+            <span className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#DCE6FD] px-3 py-1 text-sm font-medium text-[#2E62EA]">
+              Tahun Ajaran {labelTahunAjaran()}
+            </span>
           </div>
           <button
             type="button"
@@ -506,7 +493,15 @@ export default function SiswaPage() {
                       </div>
                     </td>
                     <td className="px-4 py-5 text-[#181B21]">{s.nis}</td>
-                    <td className="px-4 py-5 text-[#181B21]">{s.kelas}</td>
+                    <td className="px-4 py-5 text-[#181B21]">
+                      {s.kelas === "Lulus" ? (
+                        <span className="inline-block rounded-md border border-amber-400 bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-600">
+                          Lulus
+                        </span>
+                      ) : (
+                        s.kelas
+                      )}
+                    </td>
                     <td className="px-4 py-5 text-[#666666]">{s.jurusan}</td>
                     <td className="px-4 py-5 text-center">
                       <span
@@ -544,54 +539,54 @@ export default function SiswaPage() {
             </table>
           </div>
 
-        {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E9ED] px-8 py-5">
-          <p className="text-[17px] font-bold text-[#181B21]">
-            Menampilkan {rows.length === 0 ? 0 : awal + 1}-{Math.min(awal + PER_HALAMAN, rows.length)} dari{" "}
-            {rows.length} Siswa
-          </p>
+          {/* Pagination */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E9ED] px-8 py-5">
+            <p className="text-[17px] font-bold text-[#181B21]">
+              Menampilkan {rows.length === 0 ? 0 : awal + 1}-{Math.min(awal + PER_HALAMAN, rows.length)} dari{" "}
+              {rows.length} Siswa
+            </p>
 
-          <div className="flex items-center gap-3">
-            <motion.button
-              whileTap={{ scale: 0.94 }}
-              onClick={() => setHalaman((h) => Math.max(1, h - 1))}
-              disabled={halaman === 1}
-              className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ArrowLeft className="h-4 w-4" /> Previous
-            </motion.button>
+            <div className="flex items-center gap-3">
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                onClick={() => setHalaman((h) => Math.max(1, h - 1))}
+                disabled={halaman === 1}
+                className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ArrowLeft className="h-4 w-4" /> Previous
+              </motion.button>
 
-            {buatDaftarHalaman(halaman, totalHalaman).map((h, i) =>
-              h === "..." ? (
-                <span key={`titik-${i}`} className="px-2 text-xl font-bold text-[#181B21]">
-                  •••
-                </span>
-              ) : (
-                <motion.button
-                  key={h}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => setHalaman(h)}
-                  className={`h-11 w-11 rounded-lg border text-[15px] font-medium transition-colors ${
-                    h === halaman
-                      ? "border-[#2E62EA] bg-[#2E62EA] text-white"
-                      : "border-[#E8E9ED] text-[#181B21] hover:bg-[#EEF3FE]"
-                  }`}
-                >
-                  {h}
-                </motion.button>
-              )
-            )}
+              {buatDaftarHalaman(halaman, totalHalaman).map((h, i) =>
+                h === "..." ? (
+                  <span key={`titik-${i}`} className="px-2 text-xl font-bold text-[#181B21]">
+                    •••
+                  </span>
+                ) : (
+                  <motion.button
+                    key={h}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => setHalaman(h)}
+                    className={`h-11 w-11 rounded-lg border text-[15px] font-medium transition-colors ${
+                      h === halaman
+                        ? "border-[#2E62EA] bg-[#2E62EA] text-white"
+                        : "border-[#E8E9ED] text-[#181B21] hover:bg-[#EEF3FE]"
+                    }`}
+                  >
+                    {h}
+                  </motion.button>
+                )
+              )}
 
-            <motion.button
-              whileTap={{ scale: 0.94 }}
-              onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
-              disabled={halaman === totalHalaman}
-              className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Next <ArrowRight className="h-4 w-4" />
-            </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
+                disabled={halaman === totalHalaman}
+                className="flex h-11 items-center gap-2 rounded-lg border border-[#E8E9ED] px-5 text-[15px] font-medium text-[#181B21] transition-colors hover:bg-[#EEF3FE] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Next <ArrowRight className="h-4 w-4" />
+              </motion.button>
+            </div>
           </div>
-        </div>
         </motion.section>
       </motion.div>
 
